@@ -251,20 +251,18 @@ function reckon(context: Context) {
   // most are ruled out before a route to their front is looked for.
   const eligible = new Set<FactionId>();
   const candidates = sorted(state.factions)
-    .filter(
-      (other) =>
-        other.id !== faction &&
-        other.defeatedOn === null &&
-        !enemies.has(other.id) &&
-        !truceBetween(state, faction, other.id) &&
-        powersFighting(state, other.id, faction).length === 0,
-    )
+    .filter((other) => other.id !== faction && other.defeatedOn === null && !enemies.has(other.id))
     .flatMap((other) => {
       let bound = 0;
+      let open: boolean | undefined;
       for (const theirs of citiesOf.get(other.id) ?? []) {
         let km = Number.POSITIVE_INFINITY;
         for (const ours of ownCities) km = Math.min(km, distance(ours.position, theirs.position));
         if (km > WAR_REACH_KM) continue;
+        open ??=
+          !truceBetween(state, faction, other.id) &&
+          powersFighting(state, other.id, faction).length === 0;
+        if (!open) return [];
         eligible.add(other.id);
         bound = Math.max(bound, scoreOf(other.id, weighedGarrison(theirs, state.day), km));
       }

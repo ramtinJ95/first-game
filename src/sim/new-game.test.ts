@@ -187,6 +187,13 @@ describe('newGame on the committed map', () => {
   });
 });
 
+/**
+ * The day's systems less battles, sieges and the AI's notice, most of a day's cost. With no AI no
+ * war begins, so battles and sieges only bring back morale and walls that stay full here, and
+ * nothing here reads the notice.
+ */
+const PEACETIME = SYSTEMS.filter((system) => ![battles, sieges, notice].includes(system));
+
 describe('the economy of the new game meets its tuning targets', () => {
   const armyOf = (state: GameState, power: PowerId) => {
     const army = Object.values(state.armies).find((a) => a.owner === power);
@@ -244,7 +251,7 @@ describe('the economy of the new game meets its tuning targets', () => {
 
   test('after a year without recruiting a great power has the gold for three formations and the men for two', () => {
     let state = start();
-    for (let day = 0; day < 365; day++) state = tick(state, [], world).state;
+    for (let day = 0; day < 365; day++) state = tick(state, [], world, PEACETIME).state;
     for (const power of POWERS) {
       const stores = state.factions[power as FactionId]?.stores;
       if (!stores) throw new Error(`${power} is missing`);
@@ -281,13 +288,6 @@ describe('the economy of the new game meets its tuning targets', () => {
     expectConsistent(state);
   });
 });
-
-/**
- * The day's systems less battles, sieges and the AI's notice, most of a day's cost. With no AI no
- * war begins, so battles and sieges only bring back morale and walls that stay full here, and
- * nothing here reads the notice.
- */
-const PEACETIME = SYSTEMS.filter((system) => ![battles, sieges, notice].includes(system));
 
 describe('a power that raises every troop it can afford', () => {
   test('waits on gold, runs short of food, and falls back to the men its land feeds', () => {

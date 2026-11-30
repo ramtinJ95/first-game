@@ -53,16 +53,22 @@ function shore(
     // An edge over 3 km away cannot tighten that quarter-clearance limit. Cull those
     // once per source edge instead of measuring every edge against every sample.
     const reach = 3;
+    const left = Math.min(a[0], b[0]) - reach,
+      right = Math.max(a[0], b[0]) + reach,
+      top = Math.min(a[1], b[1]) - reach,
+      bottom = Math.max(a[1], b[1]) + reach;
+    const after = (i + 1) % ring.length,
+      before = (i + ring.length - 1) % ring.length;
     const nearby = edges.filter(
       (edge) =>
+        edge.left <= right &&
+        edge.right >= left &&
+        edge.top <= bottom &&
+        edge.bottom >= top &&
         !(
           edge.ring === ring &&
-          [i, (i + 1) % ring.length, (i + ring.length - 1) % ring.length].includes(edge.index)
-        ) &&
-        edge.left <= Math.max(a[0], b[0]) + reach &&
-        edge.right >= Math.min(a[0], b[0]) - reach &&
-        edge.top <= Math.max(a[1], b[1]) + reach &&
-        edge.bottom >= Math.min(a[1], b[1]) - reach,
+          (edge.index === i || edge.index === after || edge.index === before)
+        ),
     );
     const handle = (from: Point, via: Point, to: Point): Point => {
       const dx = to[0] - from[0],
