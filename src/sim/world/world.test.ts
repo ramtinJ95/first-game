@@ -8,6 +8,23 @@ import { buildWorld } from './world.ts';
 
 const world = fixtureWorld();
 const oracle = new LandOracle(world.map);
+const lakeRings = world.map.terrain
+  .filter((area) => area.kind === 'lake')
+  .flatMap((area) => area.outline.flat());
+
+/** Inside an odd number of lake rings: on a lake, and not on an island in it. */
+function inLake({ x, y }: MapPoint): boolean {
+  let inside = false;
+  for (const ring of lakeRings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+      const [xi, yi] = ring[i] as [number, number];
+      const [xj, yj] = ring[j] as [number, number];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+  }
+  return inside;
+}
+
 const cities = world.map.provinces.map((p) => ({ id: p.id, at: { x: p.city[0], y: p.city[1] } }));
 
 describe('the world built from the committed map', () => {
@@ -41,6 +58,7 @@ describe('the world built from the committed map', () => {
         y += (points[2 * (triangles[3 * t + k] as number) + 1] as number) / 3;
       }
       const centre = { x, y };
+      expect(inLake(centre), `triangle ${t}`).toBe(surface[t] === 3);
       if (surface[t] === 2) expect(oracle.pointAtSea(centre), `triangle ${t}`).toBe(true);
       else expect(oracle.pointOnLand(centre), `triangle ${t}`).toBe(true);
     }
