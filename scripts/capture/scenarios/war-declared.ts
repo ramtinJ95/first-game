@@ -35,6 +35,10 @@ export default defineScenario({
           /^.*Carthage declared war on you, its armies ready against your forces near Roma\. First march your armies to Roma\. Men raised now would desert: food feeds no more\. Canals at /,
       });
     await expect(declared.getByTestId('alert-paused')).toBeVisible();
+    await expect(
+      page.getByTestId('alerts').getByRole('listitem').filter({ hasText: 'Canals at Ariminum' }),
+      'the fix is named once on the day',
+    ).toHaveCount(1);
     await expect(page.getByTestId('time-controls-day')).toHaveAttribute(
       'data-day',
       String(state.day + 1),

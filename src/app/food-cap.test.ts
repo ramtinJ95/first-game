@@ -7,6 +7,8 @@ import type { GameState } from '../sim/state/game-state.ts';
 import { buildWorld } from '../sim/world/world.ts';
 import { FOOD_CAP_KEY, foodCapNewsOfDay } from './food-cap.ts';
 import { ALL_PAUSES, stopsOfDay } from './pauses.ts';
+import type { Alert } from './alerts.ts';
+import type { Day } from '../sim/state/day.ts';
 
 const map = parseMap(
   JSON.parse(readFileSync(new URL('../../data/map/map.json', import.meta.url), 'utf8')),
@@ -24,8 +26,20 @@ function romeWith(men: number): GameState {
   return state;
 }
 
-const told = (state: GameState, keys: ReadonlySet<string> = new Set()) =>
-  foodCapNewsOfDay(state, state, world, keys);
+const told = (
+  state: GameState,
+  keys: ReadonlySet<string> = new Set(),
+  day: readonly Alert[] = [],
+) => foodCapNewsOfDay(state, state, world, keys, day).alerts;
+
+/** A stop of the day that names the fix, as a hungry declaration of war does. */
+const declaration = (text: string): Alert => ({
+  kind: 'warDeclared',
+  day: 0 as Day,
+  tone: 'bad',
+  text,
+  pause: { kind: 'declared' },
+});
 
 describe('the line that food will cap the army', () => {
   it('says nothing while food feeds three more formations of the cheapest troop', () => {
@@ -39,7 +53,7 @@ describe('the line that food will cap the army', () => {
         'foodCap',
         'bad',
         expect.stringMatching(
-          /^Food will soon cap your army: it feeds two more formations of Skirmishers, not three, and men raised past them would desert\. (Canals|Reservoirs) at \w+, [\d,]+ gold, feed [\d,]+ more men\.$/,
+          /^Food will soon cap your army: it feeds only two more formations of Skirmishers, and men raised past them would desert\. (Canals|Reservoirs) at \w+, [\d,]+ gold, feed [\d,]+ more men\.$/,
         ),
       ],
     ]);
@@ -49,14 +63,32 @@ describe('the line that food will cap the army', () => {
 
   it('says how many it still feeds when the first day it tells is later', () => {
     expect(told(romeWith(2000))[0]?.text).toMatch(
-      /^Food will soon cap your army: it feeds one more formation of Skirmishers, not two, and men raised past it would desert\./,
+      /^Food will soon cap your army: it feeds only one more formation of Skirmishers, and men raised past it would desert\./,
     );
   });
 
-  it('says food caps the army now when even one formation would desert', () => {
+  it('says food feeds no more when even one formation would desert', () => {
     expect(told(romeWith(2500))[0]?.text).toMatch(
-      /^Food caps your army: Skirmishers raised now would desert\. (Canals|Reservoirs) at \w+, [\d,]+ gold, feed [\d,]+ more men\.$/,
+      /^Men raised now would desert: food feeds no more\. (Canals|Reservoirs) at \w+, [\d,]+ gold, feed [\d,]+ more\.$/,
     );
+  });
+
+  it('does not name the fix again when a stop of the same day names it, and is not told when nothing else is left', () => {
+    const soon = romeWith(1500);
+    const fix = /(?:Canals|Reservoirs) at \w+, [\d,]+ gold, feed [\d,]+ more/.exec(
+      told(soon)[0]?.text ?? '',
+    )?.[0];
+    if (!fix) throw new Error('the line names no fix');
+    const stop = declaration(
+      `Carthage declared war on you. Men raised now would desert: food feeds no more. ${fix}.`,
+    );
+    expect(told(soon, new Set(), [stop]).map((alert) => alert.text)).toEqual([
+      'Food will soon cap your army: it feeds only two more formations of Skirmishers, and men raised past them would desert.',
+    ]);
+    const capped = foodCapNewsOfDay(romeWith(2500), romeWith(2500), world, new Set(), [stop]);
+    expect(capped).toEqual({ alerts: [], spent: true });
+    const unstopped = { ...stop, pause: undefined };
+    expect(told(romeWith(2500), new Set(), [unstopped])).toHaveLength(1);
   });
 });
 

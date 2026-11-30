@@ -34,14 +34,14 @@ export default defineScenario({
       .getByRole('listitem')
       .filter({
         hasText:
-          /Food will soon cap your army: it feeds two more formations of Skirmishers, not three/,
+          /Food will soon cap your army: it feeds only two more formations of Skirmishers, and men raised past them would desert\. Canals at /,
       });
     await expect(line).toHaveCount(1);
     await pause(page);
     await untilDrawn(page);
     await shot(
       'food-cap-line',
-      'Rome at peace, its food feeding two more formations of Skirmishers and not three, is told once that food will soon cap its army, with the Canals that feed more men and their price; the game runs on',
+      'Rome at peace, its food feeding only two more formations of Skirmishers, is told once that food will soon cap its army, with the Canals that feed more men and their price; the game runs on',
     );
 
     await openGame(page, { power: 'carthage' });

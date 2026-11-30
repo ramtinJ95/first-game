@@ -32,7 +32,7 @@ for (let seed = from; seed < from + Number(values.seeds); seed++) {
     Number(values.years),
     ({ before, after }) => {
       if (line === undefined) {
-        const [alert] = foodCapNewsOfDay(before, after, world, told);
+        const [alert] = foodCapNewsOfDay(before, after, world, told).alerts;
         if (alert) {
           line = alert.day;
           text = alert.text;

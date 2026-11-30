@@ -1292,7 +1292,7 @@ export function foodFix(state: State, anyGold = false): string | undefined {
 }
 
 /** What every line that would advise raising men says instead when food feeds no more. */
-const FED_NO_MORE = 'Men raised now would desert: food feeds no more';
+export const FED_NO_MORE = 'Men raised now would desert: food feeds no more';
 
 /**
  * When `troop` raised now would leave the realm short of food, as the recruit card reckons it,
