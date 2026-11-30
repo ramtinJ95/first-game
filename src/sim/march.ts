@@ -103,6 +103,7 @@ export function landPath(world: World, from: MapPoint, to: MapPoint): MapPoint[]
   const under = surfaceAt(world.mesh, to);
   if (under === 'offMap') return `destination ${where} is off the map`;
   if (under === 'sea') return `destination ${where} is in the sea`;
+  if (under === 'lake') return `destination ${where} is in a lake`;
   if (surfaceAt(world.mesh, from) !== 'land')
     return `the start ${from.x}, ${from.y} is not on land`;
   return findPath(world.mesh, from, to, 'land') ?? `no land route reaches ${where}`;

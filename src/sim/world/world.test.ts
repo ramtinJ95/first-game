@@ -41,8 +41,8 @@ describe('the world built from the committed map', () => {
         y += (points[2 * (triangles[3 * t + k] as number) + 1] as number) / 3;
       }
       const centre = { x, y };
-      if (surface[t] === 1) expect(oracle.pointOnLand(centre), `triangle ${t}`).toBe(true);
-      else expect(oracle.pointAtSea(centre), `triangle ${t}`).toBe(true);
+      if (surface[t] === 2) expect(oracle.pointAtSea(centre), `triangle ${t}`).toBe(true);
+      else expect(oracle.pointOnLand(centre), `triangle ${t}`).toBe(true);
     }
   });
 
