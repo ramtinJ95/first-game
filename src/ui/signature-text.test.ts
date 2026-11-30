@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { TROOP_NAMES } from '../app/names.ts';
 import type { Stance } from '../sim/state/army.ts';
 import {
-  FASTEST_PACE,
   SHARED_TROOPS,
   TROOPS,
   type Troop,
@@ -64,7 +63,7 @@ const LEADS: Record<string, (t: TroopStats, like: TroopStats) => boolean> = {
   'Hardest to break': (t) => t.discipline === most((x) => x.discipline),
   'Crushes infantry': (t) =>
     t.attack * (t.bonus.infantry ?? 1) === most((x) => x.attack * (x.bonus.infantry ?? 1)),
-  'Quick raiders': (t) => t.pace === FASTEST_PACE,
+  'Fast horse': (t, like) => t.category === 'cavalry' && t.pace > like.pace,
   'A wall against horse': (t, like) => (t.guard.cavalry ?? 1) > (like.guard.cavalry ?? 1),
   'Shock horse': (t, like) => t.category === 'cavalry' && t.attack > like.attack,
   'Hard to rush': (t, like) => (t.guard.infantry ?? 1) > (like.guard.infantry ?? 1),

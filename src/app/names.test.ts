@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildFixture, FIXTURE as f } from '../sim/fixture.ts';
-import { dateText, peaceFundsText, reasonText } from './names.ts';
+import { dateText, peaceFundsText, reasonText, spanText } from './names.ts';
 
 describe('reasonText', () => {
   const state = buildFixture();
@@ -77,5 +77,15 @@ describe('an incoming peace price against the present treasury', () => {
       'Your treasury is -21 gold. You need 8,921 gold more to pay the 8,900 asked.',
     );
     expect(peaceFundsText(state, { ...terms, gold: 0, cities: [f.capua] })).toBeUndefined();
+  });
+});
+
+describe('spanText', () => {
+  it('says a span in years and days as fits', () => {
+    expect(spanText(1095)).toBe('three years');
+    expect(spanText(365)).toBe('one year');
+    expect(spanText(1095 + 30)).toBe('three years and 30 days');
+    expect(spanText(366)).toBe('one year and 1 day');
+    expect(spanText(200)).toBe('200 days');
   });
 });

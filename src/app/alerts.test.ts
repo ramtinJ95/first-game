@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ALL_PAUSES, stopsOfDay } from './pauses.ts';
 import { changeCityOwner, FATE_DAYS } from '../sim/cities.ts';
 import { defeatFaction } from '../sim/defeat.ts';
 import { expectConsistent } from '../sim/references.ts';
@@ -706,10 +707,12 @@ describe('alertsOfDay', () => {
 });
 
 describe('sightingsOfDay', () => {
-  /** Carthage's army or fleet out of Rome's sight one day, and 130 km from Roma the next. */
-  function sighted(how: 'march' | 'sail', to: 'roma' | 'carthago', war = true) {
+  /** Carthage's army or fleet out of Rome's sight one day, and 130 km from Roma the next, with Roma held by `garrison`. */
+  function sighted(how: 'march' | 'sail', to: 'roma' | 'carthago', war = true, garrison = 1000) {
     const before = buildFixture();
     if (war) atWar(before);
+    const held = before.cities[f.roma];
+    if (held) held.garrison = garrison;
     const roma = before.cities[f.roma]?.position;
     const carthago = before.cities[f.carthago]?.position;
     const punic = before.armies[f.punicArmy];
@@ -763,6 +766,8 @@ describe('sightingsOfDay', () => {
   function fleets(men: readonly number[], to: (i: number) => 'roma' | 'capua', seesEnd = true) {
     const before = buildFixture();
     atWar(before);
+    const held = before.cities[f.roma];
+    if (held) held.garrison = 1000;
     const roma = before.cities[f.roma]?.position;
     const punic = before.armies[f.punicArmy];
     const spears = before.formations[f.citizenSpears];
@@ -818,6 +823,17 @@ describe('sightingsOfDay', () => {
       "A fleet of Carthage with Carthage's Host of Hanno, 400 men, is sailing for your land",
       '2 fleets of Carthage with 698 men are sailing for your land',
     ]);
+  });
+
+  it('stops the game for a march on a city only when its men could cut the food: at least its garrison', () => {
+    const [enough] = sighted('march', 'roma', true, 1500);
+    expect(enough?.pause).toEqual({ kind: 'sighted', once: expect.any(String) });
+    const [few] = sighted('march', 'roma', true, 1501);
+    expect(few?.text).toBe(
+      "Carthage's Host of Hanno with 1,500 men is marching on Roma, too few to starve its garrison of 1,501",
+    );
+    expect(few?.pause).toBeUndefined();
+    expect(stopsOfDay(few ? [few] : [], ALL_PAUSES, new Set()).told.size).toBe(0);
   });
 
   it('says nothing of an enemy heading elsewhere, or of a power at peace', () => {
@@ -1025,7 +1041,7 @@ describe('peace', () => {
       {
         kind: 'peaceMade',
         tone: 'good',
-        text: `Peace with Carthage as things stand. The truce holds until Year 4, day 4`,
+        text: `Peace with Carthage as things stand. The truce lasts three years, until Year 4, day 4`,
       },
     ]);
   });
@@ -1087,7 +1103,7 @@ describe('peace', () => {
       (alert) => alert.kind === 'peaceMade',
     );
     expect(news?.text).toBe(
-      'Peace with Carthage as things stand. The truce holds until Year 13, day 265',
+      'Peace with Carthage as things stand. The truce lasts three years, until Year 13, day 265',
     );
   });
 
