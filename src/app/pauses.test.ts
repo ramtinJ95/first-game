@@ -132,4 +132,16 @@ describe('withNews', () => {
       'Yesterday’s news.',
     ]);
   });
+
+  it('keeps the stop first when an older day’s answer comes between it and a later line', () => {
+    const day = stopsOfDay([declared], ALL_PAUSES, new Set());
+    const behind = withNews(withNews(yesterday, day.news), [line('A late answer.', 2)]);
+    const later = withNews(behind, [line('An answer of the same day.')]);
+    expect(later.map((alert) => alert.text)).toEqual([
+      'Carthage declared war on you.',
+      'An answer of the same day.',
+      'A late answer.',
+      'Yesterday’s news.',
+    ]);
+  });
 });

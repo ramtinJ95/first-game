@@ -86,17 +86,12 @@ export function stopsOfDay(
 }
 
 /**
- * The chronicle with new lines on top, newest first. Among the lines of the newest day, those
- * that stopped the game stay ahead of the rest, even of a line told a frame later.
+ * The chronicle with new lines on top, newest first, and the lines that stopped the game on its
+ * newest day ahead of all. An answer to a warning can come frames later, for an older day.
  */
 export function withNews(chronicle: readonly Alert[], lines: readonly Alert[]): Alert[] {
   const merged = [...[...lines].reverse(), ...chronicle];
-  const day = merged[0]?.day;
-  const end = merged.findIndex((alert) => alert.day !== day);
-  const today = end < 0 ? merged : merged.slice(0, end);
-  return [
-    ...today.filter((alert) => alert.paused),
-    ...today.filter((alert) => !alert.paused),
-    ...merged.slice(today.length),
-  ];
+  const newest = Math.max(...merged.map((alert) => alert.day));
+  const leads = (alert: Alert) => alert.paused === true && alert.day === newest;
+  return [...merged.filter(leads), ...merged.filter((alert) => !leads(alert))];
 }
