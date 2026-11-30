@@ -113,6 +113,20 @@ describe('a rival great power with a full treasury', () => {
   });
 });
 
+describe('a realm another great power fights', () => {
+  test('draws no war and no notice from a power that would declare on it at peace', () => {
+    const macedon = 'macedon' as FactionId;
+    const state = carthageAndRome({ grown: true, full: true });
+    expect(declarations(state)).toEqual([{ kind: 'declareWar', faction: carthage, against: rome }]);
+    expect(
+      executeOrder(state, { kind: 'declareWar', faction: macedon, against: rome }, world),
+    ).toBeUndefined();
+    expect(declarations(state)).not.toContainEqual(expect.objectContaining({ against: rome }));
+    expect(warReadiness(state, world, carthage, rome)).toBeUndefined();
+    expectConsistent(state);
+  });
+});
+
 describe('a rival great power while the power fights elsewhere', () => {
   test('needs no more than RIVAL_ODDS, however far its front: distance raises only the odds against a minor', () => {
     const cirta = 'cirta' as FactionId;

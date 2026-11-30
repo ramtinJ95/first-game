@@ -1129,12 +1129,14 @@ describe('how near each power at peace stands to declaring war, as the wars pane
 
   test('names the day a siege musters the men in training, as the forecast plays it', () => {
     const { ordered } = trainingFor(20);
-    ordered.wars[warKey(rome, macedon)] = newWar(macedon, rome, ordered.day);
     const roma = ordered.cities['roma' as CityId];
     const army = Object.values(ordered.armies).find((a) => a.owner === macedon);
     const legion = Object.values(ordered.armies).find((a) => a.owner === rome);
     const capua = ordered.cities['capua' as CityId];
     if (!roma || !army || !legion || !capua) throw new Error('no Roma, Capua or armies');
+    // A minor besieges Roma: while a great power fought Rome, Carthage could not declare on it.
+    army.owner = 'syracusae' as FactionId;
+    ordered.wars[warKey(rome, army.owner)] = newWar(army.owner, rome, ordered.day);
     army.activity = {
       kind: 'marching',
       position: { x: roma.position.x + 30, y: roma.position.y },
@@ -1164,7 +1166,9 @@ describe('how near each power at peace stands to declaring war, as the wars pane
     const legion = Object.values(ordered.armies).find((a) => a.owner === rome);
     if (!roma || !capua || !army || !legion) throw new Error('no Roma, Capua or armies');
     capua.recruits.push({ troop: 'spearmen', readyOn: 115 as Day });
-    ordered.wars[warKey(rome, macedon)] = newWar(macedon, rome, ordered.day);
+    // A minor besieges Roma: while a great power fought Rome, Carthage could not declare on it.
+    army.owner = 'syracusae' as FactionId;
+    ordered.wars[warKey(rome, army.owner)] = newWar(army.owner, rome, ordered.day);
     army.activity = {
       kind: 'marching',
       position: { x: roma.position.x + 30, y: roma.position.y },
@@ -1735,6 +1739,20 @@ describe('the news of a warned threat that fades', () => {
     expect(news.map((alert) => alert.text)).toEqual([
       "Carthage's threat has passed for now: it is at war with Egypt, which ties down all its armies, and Carthage must stand at 80% for 30 days before it may declare.",
     ]);
+  });
+
+  test('names the great power at war with you when that war holds the power back', () => {
+    const fought = game(5300, 'full', 121);
+    executeOrder(fought, { kind: 'declareWar', faction: macedon, against: rome }, world);
+    const { news } = fading(new Set(['threat:carthage:100']), fought);
+    expect(news.map((alert) => alert.text)).toEqual([
+      "Carthage's threat has passed for now: Macedon is at war with you, and no great power declares war on a realm another great power fights; once that war ends, it must stand at 80% for 30 days before it may declare.",
+    ]);
+    const row = standingThreats(fought, world).find((t) => t.power === carthage);
+    expect(row?.readiness).toBeUndefined();
+    expect(row?.text).toMatch(
+      /^Carthage may not declare war on you now: Macedon is at war with you, and no great power declares war on a realm another great power fights\. Once that war ends, Carthage would stand at \d+% of the strength it needs\.$/,
+    );
   });
 
   test('names a share under 1% as under 1%, not as a war that ties down all its armies', () => {

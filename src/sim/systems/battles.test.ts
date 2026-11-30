@@ -275,8 +275,9 @@ describe('engagement', () => {
       advances: [],
       study: null,
     };
-    executeOrder(state, { kind: 'declareWar', faction: egypt, against: FIXTURE.carthage }, world);
-    executeOrder(state, { kind: 'declareWar', faction: persia, against: FIXTURE.rome }, world);
+    // Each realm declares its second war itself, since no great power declares on a realm another fights.
+    executeOrder(state, { kind: 'declareWar', faction: FIXTURE.carthage, against: egypt }, world);
+    executeOrder(state, { kind: 'declareWar', faction: FIXTURE.rome, against: persia }, world);
     place(state, FIXTURE.romanArmy, { kind: 'idle', position: { x: 2521.3, y: 2340.8 } });
     place(state, FIXTURE.punicArmy, { kind: 'idle', position: { x: 2521.3, y: 2340.8 } });
     const egyptian = addArmy(

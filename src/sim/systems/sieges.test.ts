@@ -226,7 +226,8 @@ describe('a day of siege', () => {
       advances: [],
       study: null,
     };
-    executeOrder(state, { kind: 'declareWar', faction: numidia, against: FIXTURE.rome }, world);
+    // Rome declares, since no great power declares on a realm another fights.
+    executeOrder(state, { kind: 'declareWar', faction: FIXTURE.rome, against: numidia }, world);
     const numidian = addArmy(state, 'army-numidian', numidia, 3000, { x: 2638.8, y: 2451.3 });
     cityOf(state, FIXTURE.capua).garrison = 100;
     cityOf(state, FIXTURE.capua).foodDays = 0;
@@ -434,7 +435,8 @@ describe('storming', () => {
       advances: [],
       study: null,
     };
-    executeOrder(state, { kind: 'declareWar', faction: numidia, against: FIXTURE.rome }, world);
+    // Rome declares, since no great power declares on a realm another fights.
+    executeOrder(state, { kind: 'declareWar', faction: FIXTURE.rome, against: numidia }, world);
     const numidian = addArmy(state, 'army-numidian', numidia, 200, { x: 2638.8, y: 2451.3 });
     let next = tick(state, [], world).state;
     expect(Object.values(next.sieges)[0]?.besiegers).toEqual([numidian, FIXTURE.punicArmy]);

@@ -9,6 +9,7 @@ import type { Order } from './orders/orders.ts';
 import { expectConsistent } from './references.ts';
 import { loadGame, saveGame } from './save.ts';
 import { GameStateSchema, type GameState } from './state/game-state.ts';
+import { newWar, warKey } from './state/war.ts';
 import { UNREST_DAYS } from './cities.ts';
 import { dailyBalances, menOf, UPKEEP_PER_MAN } from './systems/economy.ts';
 import { battles } from './systems/battles.ts';
@@ -155,13 +156,14 @@ describe('newGame on the committed map', () => {
   test('365 ticks from the new game run with no broken link, through a war, a battle, and a siege', () => {
     let state = start();
     expect(state.wars).toEqual({});
-    const declarations: Order[] = POWERS.flatMap((a, i) =>
-      POWERS.slice(i + 1).map((b) => ({
-        kind: 'declareWar' as const,
-        faction: a as FactionId,
-        against: b as FactionId,
-      })),
-    );
+    // Every power at war with every other: more than declarations allow, since no great power declares on a realm another fights.
+    for (const [i, a] of POWERS.entries())
+      for (const b of POWERS.slice(i + 1))
+        state.wars[warKey(a as FactionId, b as FactionId)] = newWar(
+          a as FactionId,
+          b as FactionId,
+          state.day,
+        );
     const roman = Object.values(state.armies).find((army) => army.owner === 'rome');
     const punic = Object.values(state.armies).find((army) => army.owner === 'carthage');
     if (!roman || !punic || roman.activity.kind !== 'idle') throw new Error('missing armies');
@@ -171,7 +173,7 @@ describe('newGame on the committed map', () => {
     let battleDays = 0;
     let siegeDays = 0;
     for (let day = 0; day < 365; day++) {
-      state = tick(state, day === 0 ? declarations : [], world).state;
+      state = tick(state, [], world).state;
       if (Object.keys(state.battles).length > 0) battleDays += 1;
       if (Object.keys(state.sieges).length > 0) siegeDays += 1;
       expectConsistent(state);

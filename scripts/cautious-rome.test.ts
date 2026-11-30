@@ -211,7 +211,8 @@ describe('a Rome that fights back', () => {
     const start = losingWar();
     const macedon = 'macedon' as FactionId;
     expect(
-      executeOrder(start, { kind: 'declareWar', faction: macedon, against: rome }, world),
+      // Rome declares, since no great power declares on a realm another fights.
+      executeOrder(start, { kind: 'declareWar', faction: rome, against: macedon }, world),
     ).toBeUndefined();
     const war = start.wars[warKey(macedon, rome)];
     if (!war) throw new Error('no war');

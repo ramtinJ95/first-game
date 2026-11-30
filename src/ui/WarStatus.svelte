@@ -5,6 +5,7 @@
   import type { Order } from '../sim/orders/orders.ts';
   import type { GameState } from '../sim/state/game-state.ts';
   import { warKey } from '../sim/state/war.ts';
+  import { powersFighting } from '../sim/wars.ts';
   import type { Actions } from './actions.ts';
   import { truceDaysLeft } from '../sim/peace/truce.ts';
   import { pendingOrder } from './describe.ts';
@@ -32,6 +33,7 @@
   );
   const defeated = $derived(game.factions[owner]?.defeatedOn != null);
   const truce = $derived(owner === game.player ? 0 : truceDaysLeft(game, game.player, owner));
+  const fighting = $derived(owner === game.player ? [] : powersFighting(game, owner, game.player));
   const tradeLost = $derived(confirming ? warTradeLines(game, owner) : []);
 </script>
 
@@ -49,6 +51,12 @@
         A truce with {name} holds for {truce} more days. Neither side may declare war until {dateText(
           game.day + truce,
         )}.
+      </p>
+    {:else if fighting.length > 0}
+      <p class="muted" data-testid="fought">
+        {fighting.map((power) => factionName(game, power)).join(' and ')}
+        {fighting.length > 1 ? 'are' : 'is'} at war with {name}. No great power declares war on a
+        realm another great power is at war with.
       </p>
     {:else if confirming}
       <p><strong>Declare war on {name}?</strong></p>

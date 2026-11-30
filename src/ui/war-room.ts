@@ -402,6 +402,6 @@ const TRUCE_RULE = `A peace starts a truce of ${whole(TRUCE_DAYS)} days, and ${w
 
 /** How a war starts and ends, as the wars panel at peace and the guide both tell it. */
 export const PEACE_TEXT = {
-  start: `A war starts when you declare it from a city's panel, with Declare war on its owner, or when another power declares war on you. A minor city's league partner joins a war on it.`,
+  start: `A war starts when you declare it from a city's panel, with Declare war on its owner, or when another power declares war on you. A minor city's league partner joins a war on it. No great power, you included, declares war on a realm another great power is at war with.`,
   end: `The wars panel then shows how each war stands, the enemy's offers of peace, and terms to send. Either side may offer peace once a war is ${whole(MIN_WAR_DAYS)} days old. ${TRUCE_RULE} Neither side may declare war during it.`,
 } as const;

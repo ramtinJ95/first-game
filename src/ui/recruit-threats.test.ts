@@ -325,10 +325,12 @@ describe('what a troop does to a threat, on its recruit card', () => {
   test('men a siege musters at once are said to muster that day, as the game musters them', () => {
     const state = game(5300);
     const macedon = 'macedon' as FactionId;
-    state.wars[warKey(rome, macedon)] = newWar(macedon, rome, state.day);
     const roma = cityOf(state, 'roma');
     const army = Object.values(state.armies).find((a) => a.owner === macedon);
     if (!army) throw new Error('no Macedonian army');
+    // A minor besieges Roma: while a great power fought Rome, Carthage could not declare on it.
+    army.owner = 'syracusae' as FactionId;
+    state.wars[warKey(rome, army.owner)] = newWar(army.owner, rome, state.day);
     army.activity = {
       kind: 'marching',
       position: { x: roma.position.x + 30, y: roma.position.y },
