@@ -84,3 +84,14 @@ export function stopsOfDay(
   });
   return { news: marked, told: spent, stop };
 }
+
+/**
+ * The chronicle with new lines on top, newest first, and the lines that stopped the game on its
+ * newest day ahead of all. An answer to a warning can come frames later, for an older day.
+ */
+export function withNews(chronicle: readonly Alert[], lines: readonly Alert[]): Alert[] {
+  const merged = [...[...lines].reverse(), ...chronicle];
+  const newest = Math.max(...merged.map((alert) => alert.day));
+  const leads = (alert: Alert) => alert.paused === true && alert.day === newest;
+  return [...merged.filter(leads), ...merged.filter((alert) => !leads(alert))];
+}

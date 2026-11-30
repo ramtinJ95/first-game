@@ -5,7 +5,7 @@ import type { Day } from '../sim/state/day.ts';
 import { newWar, warKey } from '../sim/state/war.ts';
 import { tick } from '../sim/tick.ts';
 import { alertsOfDay, type Alert } from './alerts.ts';
-import { ALL_PAUSES, readPauses, stopsOfDay, writePauses } from './pauses.ts';
+import { ALL_PAUSES, readPauses, stopsOfDay, withNews, writePauses } from './pauses.ts';
 
 const world = fixtureWorld();
 const f = FIXTURE;
@@ -92,5 +92,56 @@ describe('stopsOfDay', () => {
     };
     expect(stopsOfDay([finished], ALL_PAUSES, new Set()).stop).toBe(true);
     expect(stopsOfDay([finished], { ...ALL_PAUSES, advance: false }, new Set()).stop).toBe(false);
+  });
+});
+
+describe('withNews', () => {
+  const line = (text: string, day = 3): Alert => ({
+    kind: 'tradeClosed',
+    day: day as Day,
+    tone: 'bad',
+    text,
+  });
+  const declared: Alert = {
+    ...line('Carthage declared war on you.'),
+    kind: 'warDeclared',
+    pause: { kind: 'declared' },
+  };
+  const yesterday = [line('Yesterday’s news.', 2)];
+
+  it('puts the line that stopped the game first among the day’s lines, the rest newest first', () => {
+    const day = stopsOfDay(
+      [line('A road opened.'), declared, line('Trade routes closed.')],
+      ALL_PAUSES,
+      new Set(),
+    );
+    expect(withNews(yesterday, day.news).map((alert) => alert.text)).toEqual([
+      'Carthage declared war on you.',
+      'Trade routes closed.',
+      'A road opened.',
+      'Yesterday’s news.',
+    ]);
+  });
+
+  it('keeps the stop first when a line of the same day comes a frame later', () => {
+    const day = stopsOfDay([declared], ALL_PAUSES, new Set());
+    const later = withNews(withNews(yesterday, day.news), [line('An answer of the same day.')]);
+    expect(later.map((alert) => alert.text)).toEqual([
+      'Carthage declared war on you.',
+      'An answer of the same day.',
+      'Yesterday’s news.',
+    ]);
+  });
+
+  it('keeps the stop first when an older day’s answer comes between it and a later line', () => {
+    const day = stopsOfDay([declared], ALL_PAUSES, new Set());
+    const behind = withNews(withNews(yesterday, day.news), [line('A late answer.', 2)]);
+    const later = withNews(behind, [line('An answer of the same day.')]);
+    expect(later.map((alert) => alert.text)).toEqual([
+      'Carthage declared war on you.',
+      'An answer of the same day.',
+      'A late answer.',
+      'Yesterday’s news.',
+    ]);
   });
 });

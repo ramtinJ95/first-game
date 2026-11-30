@@ -13,6 +13,7 @@
   import { trainingDaysAt } from '../sim/buildings/buildings.ts';
   import { beleaguered, fullDefences } from '../sim/systems/sieges.ts';
   import { TROOPS, troopsFor, type Troop } from '../sim/troops.ts';
+  import { ownTroopText } from './signature-text.ts';
   import { POWER_COLOURS } from '../render/palette.ts';
   import type { Actions } from './actions.ts';
   import ArmiesHere from './ArmiesHere.svelte';
@@ -409,6 +410,9 @@
             >{whole(cost.gold)} gold · {whole(cost.men)} men · {trainingDaysAt(city, troop)} days</span
           >
           <span class="cost">{forecast.upkeepText}</span>
+          {#if ownTroopText(troop)}<span class="cost" data-testid="recruit-own"
+              >{ownTroopText(troop)}</span
+            >{/if}
           {#if why}<span class="why">{why}</span>{/if}
           {#if forecast.barracks && why === manpowerShort(troop)}<span
               class="cost"

@@ -44,7 +44,7 @@ import { refusalText } from './names.ts';
 import { alertsInSight, followJoin, seesPick, sightOfAll } from './sighted.ts';
 import { enqueue, keepOpen, unansweredOffer, type Modal } from './modals.ts';
 import { CHRONICLE_KEPT, pageData, parsePage, type Page, type Panel } from './page.ts';
-import { readPauses, stopsOfDay, writePauses, type PauseSettings } from './pauses.ts';
+import { readPauses, stopsOfDay, withNews, writePauses, type PauseSettings } from './pauses.ts';
 import {
   browserStorage,
   latestSaved,
@@ -293,7 +293,7 @@ const clock = createClock({
     );
     toldOnce = hint.length > 0 ? new Set([...stops.told, BUILDING_HINT_KEY]) : stops.told;
     if (stops.news.length > 0) {
-      chronicle = [...stops.news.reverse(), ...chronicle].slice(0, CHRONICLE_KEPT);
+      chronicle = withNews(chronicle, stops.news).slice(0, CHRONICLE_KEPT);
     }
     // The clock runs no further day once paused, so the game stops on the day of the news.
     if (stops.stop) clock.pause();
@@ -449,7 +449,7 @@ function loop() {
   if (clock.state === shown && answerNews.waiting) {
     const lines = answerNews.next();
     if (lines.length > 0) {
-      chronicle = [...[...lines].reverse(), ...chronicle].slice(0, CHRONICLE_KEPT);
+      chronicle = withNews(chronicle, lines).slice(0, CHRONICLE_KEPT);
       view.refresh();
     }
   }
