@@ -501,12 +501,36 @@ describe('guards that stop counting against a power that presses your field armi
   });
 });
 
+/**
+ * An army of Syracusae idle before its city, which a war with Syracusae holds back: a war on
+ * a minor holds back only the minor's armies, since a rival great power is weighed at
+ * RIVAL_ODDS whatever wars the power fights.
+ */
+function syracusanArmy(state: GameState, men: number): void {
+  const owner = 'syracusae' as FactionId;
+  const city = state.cities['syracusae' as CityId];
+  if (!city) throw new Error('no Syracusae');
+  const id = allocateId(state, 'army');
+  const formation = allocateId(state, 'formation');
+  state.armies[id] = {
+    id,
+    owner,
+    name: nameNewArmy(state, owner),
+    formations: [formation],
+    stance: 'holdTheLine',
+    generalSkill: 3,
+    activity: { kind: 'idle', position: { ...city.position } },
+  };
+  state.formations[formation] = { id: formation, army: id, troop: 'spearmen', men, morale: 1 };
+}
+
 describe('a war that holds back a power on notice', () => {
   const syracusae = 'syracusae' as FactionId;
 
   /**
-   * Carthage of 8,000 at war with Syracusae on day 100, its army before the city, on notice
-   * against Rome since day 60: the war holds it at 85%, and without it it stands at 105%.
+   * Carthage of 8,000 at war with Syracusae on day 100, its army before the city facing 2,800
+   * Syracusans, on notice against Rome since day 60: the war holds it below the share it
+   * stands at without it.
    */
   function heldBySyracusae(): GameState {
     const state = game(8000, 'full', 100);
@@ -517,6 +541,7 @@ describe('a war that holds back a power on notice', () => {
     const punic = state.factions[carthage];
     if (!army || !city || !punic) throw new Error('no Carthaginian army, Syracusae or Carthage');
     army.activity = { kind: 'idle', position: { ...city.position } };
+    syracusanArmy(state, 2800);
     punic.noticeSince = 60 as Day;
     return state;
   }
@@ -2017,8 +2042,8 @@ describe('a power that needs less while you hold no more cities than at the star
     );
   });
 
-  /** The state with Carthage at war with Syracusae, its army before the city, so the war holds it back. */
-  function heldBySyracusae(state: GameState): GameState {
+  /** The state with Carthage at war with Syracusae, both armies before the city, so the war holds it back. */
+  function heldBySyracusae(state: GameState, syracusans = 2800): GameState {
     const syracusae = 'syracusae' as FactionId;
     Reflect.deleteProperty(state.truces, warKey(carthage, syracusae));
     state.wars[warKey(carthage, syracusae)] = newWar(carthage, syracusae, (DAY - 10) as Day);
@@ -2026,11 +2051,13 @@ describe('a power that needs less while you hold no more cities than at the star
     const city = state.cities['syracusae' as CityId];
     if (!army || !city) throw new Error('no Carthaginian army or Syracusae');
     army.activity = { kind: 'idle', position: { ...city.position } };
+    syracusanArmy(state, syracusans);
     return state;
   }
 
   test('a warning by field armies that names a war holding the power back leaves the words out too', () => {
-    const state = heldBySyracusae(game(beforeStaying(8000, DAY), 'empty', DAY));
+    // Fewer Syracusans than the garrison Carthage keeps back to blockade the city, so pressure holds back the same.
+    const state = heldBySyracusae(game(beforeStaying(8000, DAY), 'empty', DAY), 1000);
     const roma = state.cities['roma' as CityId];
     if (!roma) throw new Error('no Roma');
     roma.garrison = 80_000;

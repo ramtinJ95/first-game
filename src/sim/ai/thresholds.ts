@@ -79,7 +79,7 @@ export const PEACE_WAR_ODDS = 1.6;
  * minors stood at year 5 at 0.5 and 36 at 1.
  */
 export const SATED_EXPONENT = 0.75;
-/** The odds needed grow by their own size for each this many km between the nearest cities. */
+/** Against a minor, the odds a power at war needs grow by their own size for each this many km between the nearest cities. */
 export const WAR_DISTANCE_KM = 800;
 /** A neighbour is a faction with a city this close, in a straight line, to a city of the power. */
 export const WAR_REACH_KM = 700;

@@ -44,9 +44,10 @@ import {
  * (`weighedGarrison`). Each war in which the power can still take a city holds back all that
  * enemy's armies, but not its garrisons, which never leave their walls, and what is left
  * is its free strength. It declares on the neighbour with the best odds, free strength over the
- * neighbour's, once they reach WAR_ODDS raised by distance over WAR_DISTANCE_KM. A power
- * at peace with everyone needs only PEACE_WAR_ODDS, whatever the distance. Against a
- * rival great power it needs no more than RIVAL_ODDS in either case, and against the
+ * neighbour's, once they reach WAR_ODDS, raised against a minor by distance over
+ * WAR_DISTANCE_KM. A power at peace with everyone needs only PEACE_WAR_ODDS, whatever the
+ * distance. Against a rival great power it needs no more than RIVAL_ODDS in either case,
+ * however far its front, and against the
  * leader, a great power with LEADER_SHARE of all cities and more than any other, no more
  * than COALITION_ODDS. A power past ADMIN_CITIES needs less against a rival great power
  * whose treasury is full, since the gold is what a peace would make the rival pay: the
@@ -222,12 +223,12 @@ function reckon(context: Context) {
     (citiesOf.get(other)?.length ?? 0) <= homelandOf(context.world, other)
       ? Math.min(STAY_HOME_CAP, (state.day / 365) * STAY_HOME_PER_YEAR)
       : 0;
-  const needed = (other: FactionId) =>
+  const needed = (other: FactionId, km: number) =>
     other === leader
       ? Math.min(odds, COALITION_ODDS)
       : rivals.has(other)
         ? Math.min(odds, RIVAL_ODDS) * (1 - hoardShare(other)) * (1 - stayedHome(other))
-        : odds * sated;
+        : odds * sated * (enemies.size === 0 ? 1 : 1 + km / WAR_DISTANCE_KM);
   const income = tradeIncome(state).get(faction) ?? 0;
   const tradeCost = (other: FactionId) =>
     Object.values(state.tradeRoutes)
@@ -243,7 +244,7 @@ function reckon(context: Context) {
     Math.max(0, free) /
     Math.max(1, theirs) /
     (1 + Math.min(0.25, (tradeCost(other) / Math.max(1, income)) * 0.25)) /
-    (needed(other) * (enemies.size === 0 ? 1 : 1 + km / WAR_DISTANCE_KM));
+    needed(other, km);
 
   // A neighbour scores at most its best city in reach would with no army near it, so
   // most are ruled out before a route to their front is looked for.

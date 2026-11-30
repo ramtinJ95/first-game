@@ -113,6 +113,24 @@ describe('a rival great power with a full treasury', () => {
   });
 });
 
+describe('a rival great power while the power fights elsewhere', () => {
+  test('needs no more than RIVAL_ODDS, however far its front: distance raises only the odds against a minor', () => {
+    const cirta = 'cirta' as FactionId;
+    const atPeace = carthageAndRome({ grown: false, full: false });
+    const atWar = carthageAndRome({ grown: false, full: false });
+    atWar.truces = Object.fromEntries(
+      Object.entries(atWar.truces).filter(([key]) => key !== warKey(carthage, cirta)),
+    );
+    executeOrder(atWar, { kind: 'declareWar', faction: carthage, against: cirta }, world);
+    const peace = warReadiness(atPeace, world, carthage, rome);
+    const war = warReadiness(atWar, world, carthage, rome);
+    expect(war?.heldBy).toEqual([cirta]);
+    expect(war?.readiness).toBeCloseTo(peace?.readiness ?? 0);
+    expect(war?.pressed).toBe(false);
+    expectConsistent(atWar);
+  });
+});
+
 describe('a rival great power that stays in the cities the map gave it', () => {
   /** `carthageAndRome` with Rome's treasury empty, on the day the given years into the game. */
   function inYear(years: number): GameState {
