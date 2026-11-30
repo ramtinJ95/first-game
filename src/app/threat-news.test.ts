@@ -33,6 +33,7 @@ import {
   GUARDS_AHEAD_DAYS,
   THREAT_SPARE_DAYS,
   THREAT_STAND_DAYS,
+  declarationNews,
   powersNearWar,
   standingThreats,
   threatFadedNewsOfDay,
@@ -1568,6 +1569,27 @@ describe('a declaration of war on the player stops the game', () => {
     expect(declared(state).map((alert) => alert.text)).toEqual([
       'Carthage declared war on you, its armies ready against all your armies in the field. First raise men: Skirmishers cost 900 gold and train in 10 days.',
     ]);
+  });
+
+  test('a front another enemy besieges is named with its siege', () => {
+    const before = game(8000, 'full', 100);
+    const after = structuredClone(before);
+    const roma = after.cities['roma' as CityId];
+    const besieger = Object.values(after.armies).find((a) => a.owner === macedon);
+    if (!roma || !besieger) throw new Error('no Roma or no Macedonian army');
+    after.wars[warKey(rome, macedon)] = newWar(rome, macedon, after.day);
+    const siege = allocateId(after, 'siege');
+    besieger.activity = { kind: 'besieging', position: { ...roma.position }, siege };
+    after.sieges[siege] = {
+      id: siege,
+      city: roma.id,
+      besiegers: [besieger.id],
+      startedOn: after.day,
+    };
+    expectConsistent(after);
+    expect(declarationNews(before, after, world, carthage).text).toBe(
+      'Carthage declared war on you, its armies ready against your forces near Roma. First march your armies to Roma, which Macedon besieges, or raise men: Skirmishers cost 900 gold and train in 10 days.',
+    );
   });
 
   test('the Game menu setting turns the stop off', () => {
