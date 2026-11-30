@@ -31,18 +31,21 @@ test('a war too young to talk of peace says so once, and each offer names one tr
   state.day = 20 as Day;
   expectConsistent(state);
 
-  const { body } = render(WarsPanel, {
-    props: {
-      game: state,
-      world,
-      pending: [],
-      paused: true,
-      told: new Set<string>(),
-      actions: {} as Actions,
-      close: () => {},
-    },
-  });
-  const text = words(body);
+  const panel = () =>
+    words(
+      render(WarsPanel, {
+        props: {
+          game: state,
+          world,
+          pending: [],
+          paused: true,
+          told: new Set<string>(),
+          actions: {} as Actions,
+          close: () => {},
+        },
+      }).body,
+    );
+  const text = panel();
 
   expect(text.match(/will not talk of peace before/g)).toHaveLength(1);
   expect(text).toContain('Carthage will not talk of peace before Year 1, day 61.');
@@ -56,4 +59,7 @@ test('a war too young to talk of peace says so once, and each offer names one tr
     ),
     'This peace starts a truce of 1,095 days, until Year 4, day 21.',
   ]);
+
+  state.day = 61 as Day;
+  expect(panel()).not.toContain('will not talk of peace');
 });
