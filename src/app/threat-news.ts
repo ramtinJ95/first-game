@@ -10,7 +10,7 @@ import { areAtWar, powersFighting } from '../sim/wars.ts';
 import { warKey } from '../sim/state/war.ts';
 import { canFight, positionOf, standsWithin, strengthOf } from '../sim/ai/situation.ts';
 import { distance } from '../sim/world/find-path.ts';
-import { menOf, UPKEEP_PER_MAN } from '../sim/systems/economy.ts';
+import { foodPerManOf, menOf } from '../sim/systems/economy.ts';
 import type { Army } from '../sim/state/army.ts';
 import type { MapPoint } from '../sim/state/map-point.ts';
 import type { World } from '../sim/world/world.ts';
@@ -1265,8 +1265,8 @@ function paidFor(state: State, troop: Troop, count: number): State {
   const copy = structuredClone(state) as GameState;
   const stores = copy.factions[state.player]?.stores;
   if (stores) {
-    stores.gold += count * TROOPS[troop].recruit.gold;
-    stores.manpower += count * TROOPS[troop].recruit.men;
+    stores.gold = Math.max(0, stores.gold) + count * TROOPS[troop].recruit.gold;
+    stores.manpower = Math.max(0, stores.manpower) + count * TROOPS[troop].recruit.men;
   }
   return copy;
 }
@@ -1288,7 +1288,7 @@ export function foodFix(state: State, anyGold = false): string | undefined {
   const site = canalSite(state, undefined, anyGold);
   if (!site) return undefined;
   const { name, gold, food } = BUILDINGS[site.kind];
-  return `${name} at ${site.city.name}, ${whole(gold)} gold, feed ${whole(Math.floor(food / UPKEEP_PER_MAN.food))} more`;
+  return `${name} at ${site.city.name}, ${whole(gold)} gold, feed ${whole(Math.floor(food / foodPerManOf(state, state.player)))} more`;
 }
 
 /** What every line that would advise raising men says instead when food feeds no more. */

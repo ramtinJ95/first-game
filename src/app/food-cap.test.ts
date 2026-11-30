@@ -59,3 +59,19 @@ describe('the line that food will cap the army', () => {
     );
   });
 });
+
+describe('the line in a realm in debt or with Marching rations', () => {
+  it('still asks about three formations when the treasury is below nothing', () => {
+    const state = romeWith(1500);
+    const stores = state.factions[rome]?.stores;
+    if (!stores) throw new Error('no Roman stores');
+    stores.gold = -1;
+    expect(told(state)).toHaveLength(1);
+  });
+
+  it('counts the men a food building feeds at what each man eats', () => {
+    const state = romeWith(2000);
+    state.factions[rome]?.advances.push('marchingRations');
+    expect(told(state)[0]?.text).toMatch(/feed 925 more men\.$/);
+  });
+});
