@@ -74,14 +74,14 @@ test.describe('peace', () => {
     await panel.getByLabel('Carthage pays you').check();
     await panel.getByTestId('peace-gold').fill('1000');
     await expect(panel.getByTestId('peace-draft-truce')).toHaveText(
-      /^This peace starts a truce of 665 days, until Year \d+, day \d+\.$/,
+      /^This peace starts a truce of 1,395 days, until Year \d+, day \d+\.$/,
     );
     await panel.getByTestId('peace-gold').fill('3000');
     await expect(panel.getByTestId('peace-verdict')).toHaveText(
       'Carthage would refuse. It would give terms worth 2 points less, such as 200 gold less.',
     );
     await expect(panel.getByTestId('peace-draft-truce')).toHaveText(
-      /^This peace starts a truce of 1,095 days, until Year \d+, day \d+\.$/,
+      /^This peace starts a truce of 1,825 days, until Year \d+, day \d+\.$/,
     );
     await expect(panel).toContainText('Carthage is losing the war +35');
     await expect(panel).toContainText('Carthage does not end a war for nothing -15');
@@ -108,7 +108,7 @@ test.describe('peace', () => {
 
     await panel.getByLabel('Nothing changes hands').check();
     const draftTruce = await panel.getByTestId('peace-draft-truce').textContent();
-    const promised = /^This peace starts a truce of 365 days, until (Year \d+, day \d+)\.$/.exec(
+    const promised = /^This peace starts a truce of 1,095 days, until (Year \d+, day \d+)\.$/.exec(
       draftTruce ?? '',
     )?.[1];
     expect(promised, `the form names the truce: "${draftTruce}"`).toBeDefined();

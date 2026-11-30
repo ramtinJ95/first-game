@@ -57,18 +57,18 @@ export default defineScenario({
     const wars = page.getByTestId('wars-panel');
     await wars.getByLabel('You pay Carthage').check();
     await wars.getByTestId('peace-gold').fill('1000');
-    await wars.getByTestId('peace-draft-truce').filter({ hasText: '665 days' }).waitFor();
+    await wars.getByTestId('peace-draft-truce').filter({ hasText: '1,395 days' }).waitFor();
     await wars.getByTestId('peace-draft-truce').scrollIntoViewIfNeeded();
     await shot(
       'truce-1000-gold',
-      'You pay Carthage 1,000 gold: the form says the truce these terms buy, 665 days, and its last day',
+      'You pay Carthage 1,000 gold: the form says the truce these terms buy, 1,395 days, and its last day',
     );
     await wars.getByTestId('peace-gold').fill('2500');
-    await wars.getByTestId('peace-draft-truce').filter({ hasText: '1,095 days' }).waitFor();
+    await wars.getByTestId('peace-draft-truce').filter({ hasText: '1,825 days' }).waitFor();
     await wars.getByTestId('peace-draft-truce').scrollIntoViewIfNeeded();
     await shot(
       'truce-2500-gold',
-      'You pay 2,500 gold: the truce grows to its longest, 1,095 days, with its new last day',
+      'You pay 2,500 gold: the truce grows to its longest, 1,825 days, with its new last day',
     );
     await wars.getByRole('button', { name: 'Close' }).click();
   },

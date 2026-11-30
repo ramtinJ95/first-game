@@ -5,11 +5,11 @@ import type { Truce } from '../state/peace.ts';
 import { warKey } from '../state/war.ts';
 
 /**
- * The days a truce lasts after a peace. A year lets a beaten side rebuild and keeps a
- * pair from flipping between war and peace, and it is short enough that a ten-year game
+ * The days a truce lasts after a peace, for every faction alike. Three years let a beaten
+ * side rebuild, so wars on one realm do not pile up one after another, and a ten-year game
  * still sees the same rivals fight again.
  */
-export const TRUCE_DAYS = Number(process.env.TRUCE_DAYS ?? 365);
+export const TRUCE_DAYS = 3 * 365;
 
 /**
  * A paid peace binds longer, by this many days for each point the payer gave, so the

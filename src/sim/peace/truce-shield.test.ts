@@ -376,7 +376,7 @@ describe('peace cannot turn a token war into a free truce shield', () => {
       [advanceDay],
     );
     expect(made.rejected).toEqual([]);
-    expect(made.state.truces[key]).toMatchObject({ since: 62, endsOn: 427 });
+    expect(made.state.truces[key]).toMatchObject({ since: 62, endsOn: 1157 });
     expect(made.state.factions[f.rome]?.stores.gold).toBe(state.factions[f.rome]?.stores.gold);
     expectConsistent(made.state);
   });

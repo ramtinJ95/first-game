@@ -115,6 +115,21 @@ describe('terms of peace', () => {
     expectConsistent(state);
   });
 
+  test('a peace binds both sides for three years', () => {
+    const state = atWar();
+    offerAndAccept(state, f.rome, f.carthage, { kind: 'asThingsStand' });
+    expect(truceDaysLeft(state, f.rome, f.carthage)).toBe(1095);
+    expect(
+      executeOrder(state, { kind: 'declareWar', faction: f.carthage, against: f.rome }, world)
+        ?.reason,
+    ).toMatch(/^carthage keeps a truce with rome until day /);
+    state.day = (state.day + 1095) as Day;
+    expect(
+      executeOrder(state, { kind: 'declareWar', faction: f.carthage, against: f.rome }, world),
+    ).toBeUndefined();
+    expectConsistent(state);
+  });
+
   test('a payment in gold moves the gold from the payer to the other side', () => {
     const state = atWar();
     const terms: PeaceTerms = { kind: 'payment', payer: f.rome, gold: 1200, cities: [] };

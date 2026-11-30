@@ -1010,7 +1010,7 @@ describe('peace', () => {
       {
         kind: 'peaceMade',
         tone: 'good',
-        text: `Peace with Carthage as things stand. The truce holds until Year 2, day 4`,
+        text: `Peace with Carthage as things stand. The truce holds until Year 4, day 4`,
       },
     ]);
   });
@@ -1072,7 +1072,7 @@ describe('peace', () => {
       (alert) => alert.kind === 'peaceMade',
     );
     expect(news?.text).toBe(
-      'Peace with Carthage as things stand. The truce holds until Year 11, day 265',
+      'Peace with Carthage as things stand. The truce holds until Year 13, day 265',
     );
   });
 
