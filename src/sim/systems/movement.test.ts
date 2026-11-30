@@ -218,6 +218,20 @@ describe('a march on land', () => {
     expectConsistent(state);
   });
 
+  test('an army a save left on Lake Como wades to the nearest shore and marches on', () => {
+    const { inside, east } = lakeCrossing('Lago di Como');
+    const state = buildFixture();
+    armyOf(state, FIXTURE.romanArmy).activity = { kind: 'idle', position: inside };
+    expect(executeOrder(state, moveRoman(east), world)).toBeUndefined();
+    const { activity } = armyOf(state, FIXTURE.romanArmy);
+    if (activity.kind !== 'marching') throw new Error('the army is not marching');
+    const [ashore] = activity.waypoints;
+    if (!ashore) throw new Error('the march has no waypoints');
+    expect(distance(inside, ashore)).toBeLessThan(3);
+    expect(activity.waypoints.at(-1)).toEqual(east);
+    expectConsistent(state);
+  });
+
   test.each(LAKES)('a march from one shore of %s to the other goes round it', (name) => {
     const { west, east, onWater } = lakeCrossing(name);
     const path = landPath(world, west, east);
