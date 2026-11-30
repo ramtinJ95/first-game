@@ -3,9 +3,8 @@ import { warReadiness } from '../../src/sim/ai/war.ts';
 import { enemiesOf, strengthNear, strengthOf } from '../../src/sim/ai/situation.ts';
 import { NOTICE_SHARE } from '../../src/sim/ai/thresholds.ts';
 import type { FactionId } from '../../src/sim/ids.ts';
-import { weighedGarrison } from '../../src/sim/guards.ts';
+import { deterrentUntil, GUARD_BAND, weighedGarrison } from '../../src/sim/guards.ts';
 import type { GameState } from '../../src/sim/state/game-state.ts';
-import { CITY_DEFENCES } from '../../src/sim/systems/sieges.ts';
 import {
   RIVAL_ODDS,
   RIVAL_PRESSURE_ODDS,
@@ -22,6 +21,8 @@ const { values } = parseArgs({
     from: { type: 'string', default: '1' },
     years: { type: 'string', default: '10' },
     every: { type: 'string', default: '5' },
+    /** Reckon the odds as main did before RIVAL_ODDS capped them: distance raises the odds against a rival too. */
+    'rival-distance': { type: 'boolean', default: false },
     trace: { type: 'string' },
     json: { type: 'boolean', default: false },
   },
@@ -47,8 +48,8 @@ interface Sample {
   oddsNoWars: number;
   oddsNoField: number;
   oddsNoGuards: number;
-  /** The odds path with no distance factor against Rome, as RIVAL_ODDS caps it. */
-  oddsNoDistance: number;
+  /** The odds path under the other rule for distance against a rival: with it when the run reckons without it, and without it when `--rival-distance`. */
+  oddsOtherRule: number;
   pressureNoWars: number;
   own: number;
   held: number;
@@ -104,33 +105,30 @@ function sample(state: GameState): Sample[] {
     );
     const romeAll = strengthOfFaction(rome);
     const garrison = weighedGarrison(city, state.day);
-    const guards = Math.max(0, garrison - CITY_DEFENCES[city.rank].garrison);
+    const guards =
+      city.guards.filter((band) => deterrentUntil(band) > state.day).length * GUARD_BAND;
     const stayed = r.stayedHome;
-    const needs =
-      RIVAL_ODDS *
-      (1 - r.hoard) *
-      (1 - stayed) *
-      (enemies.size === 0 ? 1 : 1 + km / WAR_DISTANCE_KM);
+    const rival = RIVAL_ODDS * (1 - r.hoard) * (1 - stayed);
+    const far = enemies.size === 0 ? 1 : 1 + km / WAR_DISTANCE_KM;
+    const needs = values['rival-distance'] ? rival * far : rival;
+    const otherNeeds = values['rival-distance'] ? rival : rival * far;
     const oddsOf = (f: number, w: number) => Math.max(0, f) / Math.max(1, w) / needs;
-    const mayPress =
-      ![...enemies].some((e) => state.factions[e]?.kind === 'greatPower') &&
-      stayed >= 0 &&
-      cities.filter((c) => c.owner === rome).length <= HOMELAND;
-    const pressOf = (f: number) =>
-      mayPress ? Math.max(0, f) / Math.max(1, romeAll) / (1 - stayed) / RIVAL_PRESSURE_ODDS : 0;
+    const homeland = cities.filter((c) => c.owner === rome).length <= HOMELAND;
+    const atWarWithPower = [...enemies].some((e) => state.factions[e]?.kind === 'greatPower');
+    const pressOf = (f: number, may: boolean) =>
+      may ? Math.max(0, f) / Math.max(1, romeAll) / (1 - stayed) / RIVAL_PRESSURE_ODDS : 0;
     out.push({
       day: state.day,
       power: power.id,
       readiness: r.readiness,
       pressed: r.pressed,
       odds: oddsOf(free, field + garrison),
-      pressure: pressOf(own - heldPressure),
+      pressure: pressOf(own - heldPressure, homeland && !atWarWithPower),
       oddsNoWars: oddsOf(own, field + garrison),
       oddsNoField: oddsOf(free, garrison),
       oddsNoGuards: oddsOf(free, field + garrison - guards),
-      oddsNoDistance:
-        (oddsOf(free, field + garrison) * needs) / (RIVAL_ODDS * (1 - r.hoard) * (1 - stayed)),
-      pressureNoWars: pressOf(own),
+      oddsOtherRule: (oddsOf(free, field + garrison) * needs) / otherNeeds,
+      pressureNoWars: pressOf(own, homeland),
       own,
       held,
       heldPressure,
@@ -200,18 +198,26 @@ for (let seed = from; seed < from + seeds; seed++) {
         const ended = declared ? undefined : sample(after).find((x) => x.power === power.id);
         const { first } = episode;
         // Each factor is how much one part changed the readiness from the notice's first day to the day it ended.
-        const factors = ended
-          ? {
-              free: Math.max(1, ended.own - ended.held) / Math.max(1, first.own - first.held),
-              field:
-                Math.max(1, first.field + first.garrison) /
-                Math.max(1, ended.field + first.garrison),
-              guards:
-                Math.max(1, ended.field + first.garrison) /
-                Math.max(1, ended.field + ended.garrison),
-              needs: first.needs / ended.needs,
-            }
-          : undefined;
+        // A notice that stood by rival pressure is split by the parts of the pressure: free strength over all Rome's armies.
+        const factors = !ended
+          ? undefined
+          : first.pressed
+            ? {
+                free:
+                  Math.max(1, ended.own - ended.heldPressure) /
+                  Math.max(1, first.own - first.heldPressure),
+                field: Math.max(1, first.romeAll) / Math.max(1, ended.romeAll),
+              }
+            : {
+                free: Math.max(1, ended.own - ended.held) / Math.max(1, first.own - first.held),
+                field:
+                  Math.max(1, first.field + first.garrison) /
+                  Math.max(1, ended.field + first.garrison),
+                guards:
+                  Math.max(1, ended.field + first.garrison) /
+                  Math.max(1, ended.field + ended.garrison),
+                needs: first.needs / ended.needs,
+              };
         const cause = declared
           ? 'war'
           : !factors
@@ -252,7 +258,7 @@ for (let seed = from; seed < from + seeds; seed++) {
       oddsNoWars: count((s) => s.oddsNoWars),
       oddsNoField: count((s) => s.oddsNoField),
       oddsNoGuards: count((s) => s.oddsNoGuards),
-      oddsNoDistance: count((s) => Math.max(s.oddsNoDistance, s.pressure)),
+      oddsOtherRule: count((s) => Math.max(s.oddsOtherRule, s.pressure)),
       pressureNoWars: count((s) => s.pressureNoWars),
       heldShare: mean((s) => s.held / Math.max(1, s.own)),
       fieldShare: mean((s) => s.field / Math.max(1, s.field + s.garrison)),
@@ -281,7 +287,7 @@ for (let seed = from; seed < from + seeds; seed++) {
     );
     for (const p of powers)
       console.log(
-        `  ${p.power.padEnd(9)} peak ${r2(p.peak)} on ${p.peakDay}; at notice ${p.atNotice}/${p.sampled} (pressed ${r2(p.pressedShare)}); mean odds ${r2(p.odds)} pressure ${r2(p.pressure)}; at notice with no wars held ${p.oddsNoWars} (pressure ${p.pressureNoWars}), no Roman field ${p.oddsNoField}, no guards ${p.oddsNoGuards}, no distance ${p.oddsNoDistance}; held ${r2(p.heldShare)}, field share ${r2(p.fieldShare)}, needs ${r2(p.needs)}, ${r0(p.km)} km`,
+        `  ${p.power.padEnd(9)} peak ${r2(p.peak)} on ${p.peakDay}; at notice ${p.atNotice}/${p.sampled} (pressed ${r2(p.pressedShare)}); mean odds ${r2(p.odds)} pressure ${r2(p.pressure)}; at notice with no wars held ${p.oddsNoWars} (pressure ${p.pressureNoWars}), no Roman field ${p.oddsNoField}, no guards ${p.oddsNoGuards}, under the other distance rule ${p.oddsOtherRule}; held ${r2(p.heldShare)}, field share ${r2(p.fieldShare)}, needs ${r2(p.needs)}, ${r0(p.km)} km`,
       );
   }
   if (String(seed) === traceSeed)
