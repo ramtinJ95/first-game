@@ -73,7 +73,7 @@ describe('the line that food will cap the army', () => {
     );
   });
 
-  it('does not name the fix again when a stop of the same day names it, and is not told when nothing else is left', () => {
+  it('does not name the fix again when another line of the same day names it, and is not told when nothing else is left', () => {
     const soon = romeWith(1500);
     const fix = /(?:Canals|Reservoirs) at \w+, [\d,]+ gold, feed [\d,]+ more/.exec(
       told(soon)[0]?.text ?? '',
@@ -87,8 +87,12 @@ describe('the line that food will cap the army', () => {
     ]);
     const capped = foodCapNewsOfDay(romeWith(2500), romeWith(2500), world, new Set(), [stop]);
     expect(capped).toEqual({ alerts: [], spent: true });
-    const unstopped = { ...stop, pause: undefined };
-    expect(told(romeWith(2500), new Set(), [unstopped])).toHaveLength(1);
+    expect(
+      foodCapNewsOfDay(romeWith(2500), romeWith(2500), world, new Set(), [
+        { kind: stop.kind, day: stop.day, tone: stop.tone, text: stop.text },
+      ]),
+      'a declaration whose stop is turned off still names the fix that day',
+    ).toEqual({ alerts: [], spent: true });
   });
 });
 

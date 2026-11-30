@@ -19,8 +19,8 @@ export const FOOD_CAP_KEY = 'foodCap';
  * Once a game, on the first day the recruit card's food check finds that FORMATIONS formations
  * of the cheapest troop raised now would leave the realm short of food, a line that food will
  * soon cap the army, with how many it still feeds, what would feed more men and its price. It
- * does not stop the game. A stop among the `day`'s other news that names the same fix is read
- * first, so the line leaves the fix out, and is not told at all when food already feeds no
+ * does not stop the game. When another line of the `day`'s news names the same fix, the line
+ * leaves the fix out, and is not told at all when food already feeds no
  * more; `spent` says the line is done either way. The careful Rome of the seventeenth play-through first learned of it
  * when its raises were refused in a war, too late to build Canals. Over `npm run sim -- food-cap`
  * two formations came 19 days before the first refusal in one seed, less than Canals take to
@@ -43,8 +43,8 @@ export function foodCapNewsOfDay(
   const starves = [1, 2].find((n) => menDesertIfRaised(after, world, troop, city, n)) ?? FORMATIONS;
   const more = starves - 1;
   const fix = foodFix(after, true);
-  // A stop of the day that names the fix is read first, so the line does not say it again.
-  const named = fix !== undefined && day.some((alert) => alert.pause && alert.text.includes(fix));
+  // A line of the day that names the fix, a stop or one whose stop the Game menu turned off, is read beside this one.
+  const named = fix !== undefined && day.some((alert) => alert.text.includes(fix));
   if (more === 0 && named) return { alerts: [], spent: true };
   const cap =
     more === 0
