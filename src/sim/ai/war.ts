@@ -38,8 +38,8 @@ import {
 } from './thresholds.ts';
 
 /**
- * Declares at most one war a day. A neighbour is a faction at peace with this one that
- * holds a city within WAR_REACH_KM of one of its cities, reachable by land or sea. Its
+ * Declares at most one war a day. A neighbour is a faction at peace with this one, in no
+ * truce with it and fought by no other great power (`powersFighting`), that holds a city within WAR_REACH_KM of one of its cities, reachable by land or sea. Its
  * strength is its armies on land within WAR_FRONT_KM of that nearest city plus the
  * city's garrison, with hired guards counted only in their first GUARD_DETER_DAYS
  * (`weighedGarrison`). Each war in which the power can still take a city holds back all that

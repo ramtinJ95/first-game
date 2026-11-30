@@ -18,7 +18,7 @@ const shareOf = (state: GameState) =>
 
 /**
  * `carthageNearsWar` on day 100 with Carthage at war with Lepcis Magna since day 90, 6,000 of
- * its men before the city and 2,000 at Carthago, which march to join them: the war holds
+ * its men before the city facing 3,000 of Lepcis Magna's, and 2,000 at Carthago, which march to join them: the war holds
  * Carthage below the share it stands at without it.
  * - `warning`: on notice since day 93, so the day's warning is its first, and it names the war.
  * - `ends`: on notice since day 80 and warned on day 87, Lepcis Magna falls tomorrow and the
@@ -54,6 +54,25 @@ export function carthageHeldByLepcis(play: 'warning' | 'ends' | 'climbs'): strin
     army: id,
     troop: 'spearmen',
     men: 2000,
+    morale: 1,
+  };
+  // A war on a minor holds back only the minor's armies, so Lepcis Magna fields men before its city.
+  const defenders = allocateId(state, 'army');
+  const defence = allocateId(state, 'formation');
+  state.armies[defenders] = {
+    id: defenders,
+    owner: lepcis,
+    name: nameNewArmy(state, lepcis),
+    formations: [defence],
+    stance: 'holdTheLine',
+    generalSkill: 3,
+    activity: { kind: 'idle', position: { ...city.position } },
+  };
+  state.formations[defence] = {
+    id: defence,
+    army: defenders,
+    troop: 'spearmen',
+    men: 3000,
     morale: 1,
   };
   Reflect.deleteProperty(state.truces, warKey(carthage, lepcis));
