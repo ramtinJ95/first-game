@@ -74,14 +74,14 @@ test.describe('peace', () => {
     await panel.getByLabel('Carthage pays you').check();
     await panel.getByTestId('peace-gold').fill('1000');
     await expect(panel.getByTestId('peace-draft-truce')).toHaveText(
-      /^This peace starts a truce of 1,395 days, until Year \d+, day \d+\.$/,
+      /^This peace starts a truce of 1,395 days, until Year \d+, day \d+\. The payment adds 300 days to the 1,095 of any peace\.$/,
     );
     await panel.getByTestId('peace-gold').fill('3000');
     await expect(panel.getByTestId('peace-verdict')).toHaveText(
       'Carthage would refuse. It would give terms worth 2 points less, such as 200 gold less.',
     );
     await expect(panel.getByTestId('peace-draft-truce')).toHaveText(
-      /^This peace starts a truce of 1,825 days, until Year \d+, day \d+\.$/,
+      /^This peace starts a truce of 1,825 days, until Year \d+, day \d+\. The payment adds 730 days to the 1,095 of any peace\.$/,
     );
     await expect(panel).toContainText('Carthage is losing the war +35');
     await expect(panel).toContainText('Carthage does not end a war for nothing -15');
@@ -225,9 +225,10 @@ test.describe('peace', () => {
     state.day = 900 as Day;
     await load(page, state);
     const panel = await openWars(page);
-    await expect(panel.getByTestId('peace-verdict')).toHaveText(
+    await expect(panel.getByTestId('peace-talks')).toHaveText(
       'Carthage will not talk of peace before Year 3, day 215.',
     );
+    await expect(panel.getByText(/will not talk of peace/)).toHaveCount(1);
     state.wars = {};
     state.truces[warKey(state.player, carthage)] = { since: 3549 as Day, endsOn: 3914 as Day };
     state.day = 3900 as Day;

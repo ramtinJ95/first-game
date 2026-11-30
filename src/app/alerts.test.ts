@@ -411,6 +411,21 @@ describe('alertsOfDay', () => {
     expect(arrivals.map((a) => a.text)).toEqual(['Second Legion arrived at Roma']);
   });
 
+  it('tells a march redirected into Roma, which it reaches the same day, that it arrived', () => {
+    const { state, roma, army } = secondLegionNearRoma(15);
+    const capua = state.cities[f.capua];
+    if (!capua) throw new Error('fixture changed');
+    const from = { x: roma.position.x + 15, y: roma.position.y };
+    expect(startMarch(world, army, from, capua.position)).toBeUndefined();
+    expect(army.activity.kind).toBe('marching');
+    const back: Order = { kind: 'moveArmy', faction: f.rome, army: army.id, to: roma.position };
+    const { state: after, events } = tick(state, [back], world);
+    expect(after.armies[army.id]?.activity.kind).toBe('idle');
+    const arrivals = ofKind(alertsOfDay(state, after, events), 'armyArrived');
+    expect(arrivals.map((a) => a.text)).toEqual(['Second Legion arrived at Roma']);
+    expectConsistent(after);
+  });
+
   it('tells that a raised formation mustered, at its city', () => {
     const recruit: Order = { kind: 'recruit', faction: f.rome, city: f.roma, troop: 'skirmishers' };
     const { alerts } = play(buildFixture(), [recruit], () => false, 12);

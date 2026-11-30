@@ -239,7 +239,7 @@ describe('the wars panel', () => {
     });
     expect(offer?.counter?.answer.accepts).toBe(true);
     expect(offer?.counter?.text).toBe(
-      'Carthage asks more than it would take. By its reckoning today it would accept peace in which you give 1,700 gold. A counter-offer replaces its demand, and Carthage answers with the next day. This peace starts a truce of 1,605 days, until Year 5, day 347.',
+      'Carthage asks more than it would take. By its reckoning today it would accept peace in which you give 1,700 gold. A counter-offer replaces its demand, and Carthage answers with the next day. This peace starts a truce of 1,605 days, until Year 5, day 347. The payment adds 510 days to the 1,095 of any peace.',
     );
     const atFloor = warOn(201);
     changeCityOwner(atFloor, f.capua, f.carthage);
@@ -371,8 +371,12 @@ describe('the truce a written offer buys', () => {
     expect(truceText(state, FIXTURE.carthage, { kind: 'asThingsStand' }, state.day + 1)).toBe(
       'This peace starts a truce of 1,095 days, until Year 4, day 101.',
     );
-    expect(pay(1_000)).toBe('This peace starts a truce of 1,395 days, until Year 5, day 36.');
-    expect(pay(2_500)).toBe('This peace starts a truce of 1,825 days, until Year 6, day 101.');
+    expect(pay(1_000)).toBe(
+      'This peace starts a truce of 1,395 days, until Year 5, day 36. The payment adds 300 days to the 1,095 of any peace.',
+    );
+    expect(pay(2_500)).toBe(
+      'This peace starts a truce of 1,825 days, until Year 6, day 101. The payment adds 730 days to the 1,095 of any peace.',
+    );
   });
 });
 
@@ -395,7 +399,12 @@ describe('the truce shown before terms are sent is the truce they buy', () => {
     if (!truce) throw new Error('no peace was made');
     expect(state.wars[key]).toBeUndefined();
     expectConsistent(state);
-    return `This peace starts a truce of ${(truce.endsOn - truce.since).toLocaleString('en-GB')} days, until ${dateText(truce.endsOn)}.`;
+    const days = truce.endsOn - truce.since;
+    const paid =
+      days > 1095
+        ? ` The payment adds ${(days - 1095).toLocaleString('en-GB')} days to the 1,095 of any peace.`
+        : '';
+    return `This peace starts a truce of ${days.toLocaleString('en-GB')} days, until ${dateText(truce.endsOn)}.${paid}`;
   }
 
   /** Rome sends the terms, and Carthage answers the next day as the AI does. */
