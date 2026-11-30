@@ -4,7 +4,7 @@ import type { FactionId } from '../ids.ts';
 import type { GameState } from '../state/game-state.ts';
 import { warKey, newWar } from '../state/war.ts';
 import { truceBetween } from '../peace/truce.ts';
-import { areAtWar } from '../wars.ts';
+import { areAtWar, powersFighting } from '../wars.ts';
 import type { DeepReadonly } from '../deep-readonly.ts';
 
 export interface DeclareWarOrder {
@@ -30,6 +30,13 @@ export function warRefusal(
   const truce = truceBetween(state, order.faction, order.against);
   if (truce) {
     return `${order.faction} keeps a truce with ${order.against} until day ${truce.endsOn}`;
+  }
+  const fighting =
+    state.factions[order.faction]?.kind === 'greatPower'
+      ? powersFighting(state, order.against, order.faction)
+      : [];
+  if (fighting.length > 0) {
+    return `${order.against} is at war with ${fighting.join(', ')}, and a great power declares no war on a realm another great power fights`;
   }
   return undefined;
 }

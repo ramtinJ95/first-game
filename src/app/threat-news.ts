@@ -6,7 +6,7 @@ import type { DeepReadonly } from '../sim/deep-readonly.ts';
 import type { CityId, FactionId } from '../sim/ids.ts';
 import type { GameState } from '../sim/state/game-state.ts';
 import { truceBetween } from '../sim/peace/truce.ts';
-import { areAtWar } from '../sim/wars.ts';
+import { areAtWar, powersFighting } from '../sim/wars.ts';
 import { warKey } from '../sim/state/war.ts';
 import { canFight, positionOf, standsWithin, strengthOf } from '../sim/ai/situation.ts';
 import { distance } from '../sim/world/find-path.ts';
@@ -795,6 +795,9 @@ function endedOn(remembered: ReadonlySet<string>, faction: string): number | und
  * with no city of the player's in reach, weighs no war at all.
  */
 function whyFaded(state: State, power: FactionId, threat: Threat | undefined): string {
+  const fighting = powersFighting(state, state.player, power);
+  if (fighting.length > 0)
+    return `${fightingWords(state, fighting)}; once ${fighting.length > 1 ? 'those wars end' : 'that war ends'}, it must stand at ${percent(NOTICE_SHARE)} for ${NOTICE_DAYS} days before it may declare`;
   if (threat && threat.readiness > 0)
     return `it has fallen to ${percent(threat.readiness) === '0%' ? 'under 1%' : share(threat.readiness)} of the strength it needs to declare war on you, and must stand at ${percent(NOTICE_SHARE)} for ${NOTICE_DAYS} days before it may`;
   const name = factionName(state, power);
@@ -810,6 +813,32 @@ function whyFaded(state: State, power: FactionId, threat: Threat | undefined): s
       canFight(state, army),
   );
   return `${ready ? 'none of its cities is near enough to yours to weigh a war on you' : 'none of its armies stands ready to march'}, and ${notice}`;
+}
+
+/** Why a power may not declare on the player while other great powers fight it, as the At peace row and the passing threat say it. */
+function fightingWords(state: State, fighting: readonly FactionId[]): string {
+  const names = listed(fighting.map((enemy) => factionName(state, enemy)));
+  return `${names} ${fighting.length > 1 ? 'are' : 'is'} at war with you, and no great power declares war on a realm another great power fights`;
+}
+
+/** The day as it would stand without the wars other great powers fight with the player, worked out once a day for every power. */
+const unfought = new WeakMap<State, State>();
+
+/** The share the power would stand at against the player once the wars other great powers fight with the player end. */
+function shareOnceFree(
+  state: State,
+  world: World,
+  power: FactionId,
+  fighting: readonly FactionId[],
+): number | undefined {
+  let free = unfought.get(state);
+  if (!free) {
+    const copy = structuredClone(state) as GameState;
+    for (const enemy of fighting) Reflect.deleteProperty(copy.wars, warKey(state.player, enemy));
+    free = copy;
+    unfought.set(state, free);
+  }
+  return readinessOf(free, world, power)?.readiness;
 }
 
 const listed = (items: readonly string[]) =>
@@ -1035,6 +1064,19 @@ export function standingThreats(
     .map((power) => {
       const name = factionName(state, power.id);
       const threat = readinessOf(state, world, power.id);
+      const fighting = powersFighting(state, player, power.id);
+      if (fighting.length > 0) {
+        const freed = shareOnceFree(state, world, power.id, fighting);
+        return {
+          power: power.id,
+          name,
+          readiness: undefined,
+          weighs: undefined,
+          hoard: 0,
+          stayedHome: 0,
+          text: `${name} may not declare war on you now: ${fightingWords(state, fighting)}.${freed === undefined ? '' : ` Once ${fighting.length > 1 ? 'those wars end' : 'that war ends'}, ${name} would stand at ${share(freed)} of the strength it needs.`}`,
+        };
+      }
       if (!threat)
         return {
           power: power.id,

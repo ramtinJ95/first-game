@@ -1,6 +1,7 @@
 import type { CityId, FactionId } from '../ids.ts';
 import type { Order } from '../orders/orders.ts';
 import { truceBetween } from '../peace/truce.ts';
+import { powersFighting } from '../wars.ts';
 import { BLOCKADE_ODDS } from '../systems/sieges.ts';
 import { distance } from '../world/find-path.ts';
 import { endRate, tradeIncome } from '../trade/routes.ts';
@@ -37,16 +38,17 @@ import {
 } from './thresholds.ts';
 
 /**
- * Declares at most one war a day. A neighbour is a faction at peace with this one that
- * holds a city within WAR_REACH_KM of one of its cities, reachable by land or sea. Its
+ * Declares at most one war a day. A neighbour is a faction at peace with this one, in no
+ * truce with it and fought by no other great power (`powersFighting`), that holds a city within WAR_REACH_KM of one of its cities, reachable by land or sea. Its
  * strength is its armies on land within WAR_FRONT_KM of that nearest city plus the
  * city's garrison, with hired guards counted only in their first GUARD_DETER_DAYS
  * (`weighedGarrison`). Each war in which the power can still take a city holds back all that
  * enemy's armies, but not its garrisons, which never leave their walls, and what is left
  * is its free strength. It declares on the neighbour with the best odds, free strength over the
- * neighbour's, once they reach WAR_ODDS raised by distance over WAR_DISTANCE_KM. A power
- * at peace with everyone needs only PEACE_WAR_ODDS, whatever the distance. Against a
- * rival great power it needs no more than RIVAL_ODDS in either case, and against the
+ * neighbour's, once they reach WAR_ODDS, raised against a minor by distance over
+ * WAR_DISTANCE_KM. A power at peace with everyone needs only PEACE_WAR_ODDS, whatever the
+ * distance. Against a rival great power it needs no more than RIVAL_ODDS in either case,
+ * however far its front, and against the
  * leader, a great power with LEADER_SHARE of all cities and more than any other, no more
  * than COALITION_ODDS. A power past ADMIN_CITIES needs less against a rival great power
  * whose treasury is full, since the gold is what a peace would make the rival pay: the
@@ -108,8 +110,8 @@ export interface WarReadiness {
  * How near a great power stands to declaring war on another faction, by its odds or, for
  * a rival it may press, by its uncommitted strength over RIVAL_PRESSURE_ODDS, whichever
  * is nearer. A power whose strength is all held back by its wars stands at 0. Nothing
- * when it could not declare on that faction at all: at war or in a truce with it, out of
- * reach, or with no army ready to march.
+ * when it could not declare on that faction at all: at war or in a truce with it, fought by
+ * another great power (`powersFighting`), out of reach, or with no army ready to march.
  */
 export function warReadiness(
   state: State,
@@ -222,12 +224,12 @@ function reckon(context: Context) {
     (citiesOf.get(other)?.length ?? 0) <= homelandOf(context.world, other)
       ? Math.min(STAY_HOME_CAP, (state.day / 365) * STAY_HOME_PER_YEAR)
       : 0;
-  const needed = (other: FactionId) =>
+  const needed = (other: FactionId, km: number) =>
     other === leader
       ? Math.min(odds, COALITION_ODDS)
       : rivals.has(other)
         ? Math.min(odds, RIVAL_ODDS) * (1 - hoardShare(other)) * (1 - stayedHome(other))
-        : odds * sated;
+        : odds * sated * (enemies.size === 0 ? 1 : 1 + km / WAR_DISTANCE_KM);
   const income = tradeIncome(state).get(faction) ?? 0;
   const tradeCost = (other: FactionId) =>
     Object.values(state.tradeRoutes)
@@ -243,7 +245,7 @@ function reckon(context: Context) {
     Math.max(0, free) /
     Math.max(1, theirs) /
     (1 + Math.min(0.25, (tradeCost(other) / Math.max(1, income)) * 0.25)) /
-    (needed(other) * (enemies.size === 0 ? 1 : 1 + km / WAR_DISTANCE_KM));
+    needed(other, km);
 
   // A neighbour scores at most its best city in reach would with no army near it, so
   // most are ruled out before a route to their front is looked for.
@@ -254,7 +256,8 @@ function reckon(context: Context) {
         other.id !== faction &&
         other.defeatedOn === null &&
         !enemies.has(other.id) &&
-        !truceBetween(state, faction, other.id),
+        !truceBetween(state, faction, other.id) &&
+        powersFighting(state, other.id, faction).length === 0,
     )
     .flatMap((other) => {
       let bound = 0;
@@ -281,7 +284,8 @@ function reckon(context: Context) {
   const pressureOn = (rival: FactionId) => {
     if (atWarWithPower || rival === faction || !rivals.has(rival)) return undefined;
     if ((citiesOf.get(rival)?.length ?? 0) > homelandOf(context.world, rival)) return undefined;
-    if (truceBetween(state, faction, rival)) return undefined;
+    if (truceBetween(state, faction, rival) || powersFighting(state, rival, faction).length > 0)
+      return undefined;
     return pressureFree / Math.max(1, strength.get(rival) ?? 0) / (1 - stayedHome(rival));
   };
 

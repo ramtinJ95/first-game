@@ -117,7 +117,7 @@ test.describe('the Wars panel at 1280 × 720 at war with two powers near war', (
     await expect(
       panel.getByTestId('threat-note').filter({ hasText: 'Near Ariminum' }),
     ).toContainText('Second Legion (3,000 men)');
-    await inside('the war with Persia', panel.getByText('At war with Persia.'));
+    await inside('the war with Tanais', panel.getByText('At war with Tanais.'));
     await inside("the war's first peace offer", panel.getByTestId('peace-choice').first());
   });
 });

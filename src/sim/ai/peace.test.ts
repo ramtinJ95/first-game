@@ -243,7 +243,8 @@ describe("the AI's answer", () => {
       name: 'Egypt',
       stores: { gold: 0, food: 0, manpower: 0 },
     };
-    run(state, { kind: 'declareWar', faction: egypt, against: f.rome });
+    // Rome declares, since no great power declares on a realm another fights.
+    run(state, { kind: 'declareWar', faction: f.rome, against: egypt });
     expect(peaceAnswer(state, f.rome, f.carthage, AS_THINGS_STAND)?.wish.factors).toContainEqual({
       kind: 'otherWars',
       points: OTHER_WAR_POINTS,
