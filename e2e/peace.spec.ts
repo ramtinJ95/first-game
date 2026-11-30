@@ -125,7 +125,7 @@ test.describe('peace', () => {
     );
     await pause(page);
     await expect(panel.getByTestId('truce-row')).toHaveText(
-      /^Truce with Carthage: \d+ days left\./,
+      /^Truce with Carthage: [\d,]+ days left\./,
     );
     await expect(panel.getByTestId('war-row')).toHaveCount(0);
 

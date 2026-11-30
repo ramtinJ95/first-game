@@ -59,7 +59,7 @@ export default defineScenario({
     await expect(page.getByTestId('threat-note').first()).toContainText('Near Ariminum');
     await shot(
       'threat-standing-two-near-war',
-      "The twelfth play-through's panel: at war with Persia, Egypt and Macedon stand at 100% near Ariminum, the armies that count there are named once for both, and the war and its first offer stay in view",
+      "The twelfth play-through's panel: at war with Tanais, Egypt and Macedon stand at 100% near Ariminum, the armies that count there are named once for both, and the war and its first offer stay in view",
     );
   },
 });

@@ -1090,7 +1090,7 @@ function raiseAt(state: GameState, city: string, men: number) {
 }
 
 /**
- * The twelfth play-through's panel: Rome at war with Persia, while Egypt from Salona and
+ * The twelfth play-through's panel: Rome at war with the minor Tanais (Persia in the play-through), while Egypt from Salona and
  * Macedon from Mediolanum, each of ten cities and 30,000 men, stand at 100% near Ariminum
  * on notice since day 90, on day 100, with a treasury that lowers the strength each needs
  * and seven Roman armies, two of them far from Ariminum.
@@ -1098,7 +1098,8 @@ function raiseAt(state: GameState, city: string, men: number) {
 export function twoNearWarAtWar(): GameState {
   const state = startGame();
   state.day = 100 as Day;
-  declareWar(state, rome, 'persia' as FactionId);
+  // A minor's war: while a great power fought Rome, Egypt and Macedon could not declare on it.
+  declareWar(state, rome, 'tanais' as FactionId);
   for (const [power, cities] of [
     [
       'egypt' as FactionId,

@@ -813,6 +813,9 @@ function fightingWords(state: State, fighting: readonly FactionId[]): string {
   return `${names} ${fighting.length > 1 ? 'are' : 'is'} at war with you, and no great power declares war on a realm another great power fights`;
 }
 
+/** The day as it would stand without the wars other great powers fight with the player, worked out once a day for every power. */
+const unfought = new WeakMap<State, State>();
+
 /** The share the power would stand at against the player once the wars other great powers fight with the player end. */
 function shareOnceFree(
   state: State,
@@ -820,9 +823,14 @@ function shareOnceFree(
   power: FactionId,
   fighting: readonly FactionId[],
 ): number | undefined {
-  const free = structuredClone(state) as GameState;
-  for (const enemy of fighting) Reflect.deleteProperty(free.wars, warKey(state.player, enemy));
-  return warReadiness(free, world, power, state.player)?.readiness;
+  let free = unfought.get(state);
+  if (!free) {
+    const copy = structuredClone(state) as GameState;
+    for (const enemy of fighting) Reflect.deleteProperty(copy.wars, warKey(state.player, enemy));
+    free = copy;
+    unfought.set(state, free);
+  }
+  return readinessOf(free, world, power)?.readiness;
 }
 
 const listed = (items: readonly string[]) =>
