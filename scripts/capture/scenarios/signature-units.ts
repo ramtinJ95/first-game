@@ -19,8 +19,7 @@ import { POWERS } from '../../../src/sim/map.ts';
 import { newGame } from '../../../src/sim/new-game.ts';
 import type { GameState } from '../../../src/sim/state/game-state.ts';
 import type { MapPoint } from '../../../src/sim/state/map-point.ts';
-import { TROOPS, troopsFor, type Troop } from '../../../src/sim/troops.ts';
-import { ownTroopText } from '../../../src/ui/signature-text.ts';
+import { troopsFor, type Troop } from '../../../src/sim/troops.ts';
 import { defineScenario } from '../scenario.ts';
 
 /** Rome at war with Carthage outside Roma, each side in its own two troops, or Macedon, Egypt, and Persia at peace outside Pella in theirs, seen by Macedon. */
@@ -223,14 +222,10 @@ export default defineScenario({
       await expect(page.getByTestId('city-name')).toHaveText(capital.name);
       const cards = page.getByTestId('recruit-cards').getByRole('button');
       await expect(cards).toHaveCount(troopsFor(faction).length);
-      const own = troopsFor(faction).filter((troop) => TROOPS[troop].signature);
-      await expect(page.getByTestId('recruit-own')).toHaveText(
-        own.map((troop) => ownTroopText(troop) ?? ''),
-      );
       await cards.last().scrollIntoViewIfNeeded();
       await shot(
         `cards-${power}`,
-        `${state.factions[faction]?.name}'s recruit cards at ${capital.name}: the shared six, and its own two last, named in its colour, each with a line on what it does better and what it costs`,
+        `${state.factions[faction]?.name}'s recruit cards at ${capital.name}: the shared six, and its own two last, named in its colour`,
       );
     }
   },
