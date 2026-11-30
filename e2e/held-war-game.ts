@@ -56,7 +56,7 @@ export function carthageHeldByLepcis(play: 'warning' | 'ends' | 'climbs'): strin
     men: 2000,
     morale: 1,
   };
-  // A war on a minor holds back only the minor's armies, so Lepcis Magna fields men before its city.
+  // A war on a minor holds back only the minor's armies, so Lepcis Magna fields men 320 km inland, beyond the 300 km (PREY_KM) an army hunts.
   const defenders = allocateId(state, 'army');
   const defence = allocateId(state, 'formation');
   state.armies[defenders] = {
@@ -66,7 +66,7 @@ export function carthageHeldByLepcis(play: 'warning' | 'ends' | 'climbs'): strin
     formations: [defence],
     stance: 'holdTheLine',
     generalSkill: 3,
-    activity: { kind: 'idle', position: { ...city.position } },
+    activity: { kind: 'idle', position: { x: city.position.x, y: city.position.y + 320 } },
   };
   state.formations[defence] = {
     id: defence,

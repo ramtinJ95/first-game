@@ -789,7 +789,7 @@ function endedOn(remembered: ReadonlySet<string>, faction: string): number | und
 function whyFaded(state: State, power: FactionId, threat: Threat | undefined): string {
   const fighting = powersFighting(state, state.player, power);
   if (fighting.length > 0)
-    return `${fightingWords(state, fighting)}; once that war ends, it must stand at ${percent(NOTICE_SHARE)} for ${NOTICE_DAYS} days before it may declare`;
+    return `${fightingWords(state, fighting)}; once ${fighting.length > 1 ? 'those wars end' : 'that war ends'}, it must stand at ${percent(NOTICE_SHARE)} for ${NOTICE_DAYS} days before it may declare`;
   if (threat && threat.readiness > 0)
     return `it has fallen to ${percent(threat.readiness) === '0%' ? 'under 1%' : share(threat.readiness)} of the strength it needs to declare war on you, and must stand at ${percent(NOTICE_SHARE)} for ${NOTICE_DAYS} days before it may`;
   const name = factionName(state, power);
@@ -1058,7 +1058,7 @@ export function standingThreats(
           weighs: undefined,
           hoard: 0,
           stayedHome: 0,
-          text: `${name} may not declare war on you now: ${fightingWords(state, fighting)}.${freed === undefined ? '' : ` Once that war ends, ${name} would stand at ${share(freed)} of the strength it needs.`}`,
+          text: `${name} may not declare war on you now: ${fightingWords(state, fighting)}.${freed === undefined ? '' : ` Once ${fighting.length > 1 ? 'those wars end' : 'that war ends'}, ${name} would stand at ${share(freed)} of the strength it needs.`}`,
         };
       }
       if (!threat)

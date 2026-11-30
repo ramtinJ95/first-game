@@ -25,11 +25,11 @@ async function load(page: Page, state: GameState) {
 }
 
 /**
- * Seed 8 under the AI, days before Carthage takes the lead on day 1376. Played as an idle
+ * Seed 8 under the AI, days before Egypt takes the lead on day 1371. Played as an idle
  * Persia at peace, so no fate, offer, or defeat stops the clock.
  */
-const BEFORE_CARTHAGE_LEADS = 1360;
-const AFTER_THE_LEAD = 1391;
+const BEFORE_EGYPT_LEADS = 1353;
+const AFTER_THE_LEAD = 1378;
 
 export default defineScenario({
   name: 'leader-news',
@@ -38,7 +38,7 @@ export default defineScenario({
   async run({ page, shot }) {
     await openGame(page);
     // Rome has fallen by then, so the page plays the world as Persia.
-    const tenYears = playAi(newGame(map, { seed: 8, player: 'rome' }), BEFORE_CARTHAGE_LEADS - 1);
+    const tenYears = playAi(newGame(map, { seed: 8, player: 'rome' }), BEFORE_EGYPT_LEADS - 1);
     tenYears.player = 'persia' as FactionId;
     await load(page, tenYears);
     await page.getByRole('button', { name: 'Speed 3', exact: true }).click();
@@ -53,7 +53,7 @@ export default defineScenario({
       .scrollIntoViewIfNeeded();
     await shot(
       'leader-news',
-      'Seed 8, the days around a change of lead: Carthage is told once as it takes the lead',
+      'Seed 8, the days around a change of lead: Egypt is told once as it takes the lead',
     );
   },
 });

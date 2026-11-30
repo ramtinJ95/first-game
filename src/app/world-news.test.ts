@@ -210,14 +210,14 @@ describe('leaderNews', () => {
 
   it('tells when a new great power leads, by the rule the others join against it by', () => {
     expect(toldAsCapuaPasses([f.carthage])).toEqual([
-      'newLeader corner: Carthage is now the leading power, with 2 cities: the other powers will join against it',
+      'newLeader corner: Carthage is now the leading power, with 2 cities: the other powers need less to declare war on it',
     ]);
   });
 
   it('tells a lead that comes back to the same power through a tie only once', () => {
     const tie = f.syracusaeFaction;
     expect(toldAsCapuaPasses([f.carthage, tie, f.carthage, tie, f.carthage])).toEqual([
-      'newLeader corner: Carthage is now the leading power, with 2 cities: the other powers will join against it',
+      'newLeader corner: Carthage is now the leading power, with 2 cities: the other powers need less to declare war on it',
     ]);
   });
 
@@ -250,9 +250,9 @@ describe('leaderNews', () => {
   it("tells every real change of the lead, the player's own included", () => {
     const tie = f.syracusaeFaction;
     expect(toldAsCapuaPasses([f.carthage, tie, f.rome, f.carthage])).toEqual([
-      'newLeader corner: Carthage is now the leading power, with 2 cities: the other powers will join against it',
-      'newLeader corner: You are now the leading power, with 2 cities: the other powers will join against you',
-      'newLeader corner: Carthage is now the leading power, with 2 cities: the other powers will join against it',
+      'newLeader corner: Carthage is now the leading power, with 2 cities: the other powers need less to declare war on it',
+      'newLeader corner: You are now the leading power, with 2 cities: the other powers need less to declare war on you',
+      'newLeader corner: Carthage is now the leading power, with 2 cities: the other powers need less to declare war on it',
     ]);
   });
 });

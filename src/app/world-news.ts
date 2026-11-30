@@ -138,8 +138,8 @@ export function leaderNews(
   const cities = Object.values(after.cities).filter((city) => city.owner === leader).length;
   const text =
     leader === after.player
-      ? `You are now the leading power, with ${cities} cities: the other powers will join against you`
-      : `${factionName(after, leader)} is now the leading power, with ${cities} cities: the other powers will join against it`;
+      ? `You are now the leading power, with ${cities} cities: the other powers need less to declare war on you`
+      : `${factionName(after, leader)} is now the leading power, with ${cities} cities: the other powers need less to declare war on it`;
   const alert: Alert = {
     kind: 'newLeader',
     day: before.day,
