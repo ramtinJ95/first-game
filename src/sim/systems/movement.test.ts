@@ -232,6 +232,12 @@ describe('a march on land', () => {
     expectConsistent(state);
   });
 
+  test('an army a save left on Lake Urmia beside an island wades to the mainland, not the island', () => {
+    const water = { x: 5272.7, y: 2790.3 };
+    const to = { x: 5200, y: 2760 };
+    expect(landPath(world, water, to)).toBeInstanceOf(Array);
+  });
+
   test.each(LAKES)('a march from one shore of %s to the other goes round it', (name) => {
     const { west, east, onWater } = lakeCrossing(name);
     const path = landPath(world, west, east);

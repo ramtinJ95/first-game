@@ -5,7 +5,7 @@ import type { Army } from './state/army.ts';
 import type { GameState } from './state/game-state.ts';
 import { TROOPS } from './troops.ts';
 import type { MapPoint } from './state/map-point.ts';
-import { distance, findPath, surfaceAt } from './world/find-path.ts';
+import { distance, findPath, locate, surfaceAt } from './world/find-path.ts';
 import { nearestOn, type World } from './world/world.ts';
 
 /** How far an army of troops at pace 1 marches in a day. */
@@ -104,8 +104,17 @@ export function landPath(world: World, from: MapPoint, to: MapPoint): MapPoint[]
   if (under === 'offMap') return `destination ${where} is off the map`;
   if (under === 'sea') return `destination ${where} is in the sea`;
   if (under === 'lake') return `destination ${where} is in a lake`;
-  // Saves from before lakes were walls can hold an army on a lake; it wades to the nearest shore.
-  const shore = surfaceAt(world.mesh, from) === 'lake' ? nearestOn(world.mesh, from, 'land') : from;
+  // Saves from before lakes were walls can hold an army on a lake; it wades to the nearest
+  // shore of the land it marches to, never to an island in the lake.
+  const shore =
+    surfaceAt(world.mesh, from) === 'lake'
+      ? nearestOn(
+          world.mesh,
+          from,
+          'land',
+          world.mesh.component[locate(world.mesh, to, 'land')] as number,
+        )
+      : from;
   if (!shore || surfaceAt(world.mesh, shore) !== 'land')
     return `the start ${from.x}, ${from.y} is not on land`;
   const path = findPath(world.mesh, shore, to, 'land');
