@@ -24,6 +24,7 @@
     PEACE_TEXT,
     peaceVerdict,
     truceText,
+    waitsToTalk,
     warRoomOf,
     promisedAnswer,
     promisedFor,
@@ -278,6 +279,7 @@
       {/if}
 
       <h3>Offer peace</h3>
+      {#if war.talks}<p class="bad" data-testid="peace-talks">{war.talks}</p>{/if}
       <ul class="choices">
         {#each war.choices as choice (choice.label)}
           <li data-testid="peace-choice">
@@ -290,9 +292,9 @@
                 ? `: ${termsText(game, choice.terms, game.player)}`
                 : ''}
             </button>
-            <span class={choice.answer.accepts ? 'good' : 'bad'}
-              >{peaceVerdict(game, choice.answer)}</span
-            >
+            {#if !waitsToTalk(choice.answer)}<span class={choice.answer.accepts ? 'good' : 'bad'}
+                >{peaceVerdict(game, choice.answer)}</span
+              >{/if}
             <span class="muted" data-testid="peace-choice-truce">{choice.truce}</span>
           </li>
         {/each}
@@ -333,9 +335,11 @@
       </fieldset>
 
       {#if draftAnswer && draft}
-        <p class={draftAnswer.accepts ? 'good' : 'bad'} data-testid="peace-verdict">
-          {peaceVerdict(game, draftAnswer)}
-        </p>
+        {#if !waitsToTalk(draftAnswer)}
+          <p class={draftAnswer.accepts ? 'good' : 'bad'} data-testid="peace-verdict">
+            {peaceVerdict(game, draftAnswer)}
+          </p>
+        {/if}
         {@render reckoning(draftAnswer)}
         {#if war.ourOffer === undefined}
           <p data-testid="peace-draft-truce">{truceText(game, war.enemy, draft, game.day + 1)}</p>

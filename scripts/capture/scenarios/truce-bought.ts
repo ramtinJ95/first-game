@@ -27,7 +27,7 @@ export default defineScenario({
     const wars = page.getByTestId('wars-panel');
     const choice = wars.getByTestId('peace-choice').filter({ hasText: 'The least Carthage takes' });
     const line = await choice.getByTestId('peace-choice-truce').textContent();
-    const until = /until (Year \d+, day \d+)\.$/.exec(line ?? '')?.[1];
+    const until = /until (Year \d+, day \d+)\./.exec(line ?? '')?.[1];
     if (!until) throw new Error(`the suggestion names no truce: "${line}"`);
     await shot(
       'truce-bought-suggestion',

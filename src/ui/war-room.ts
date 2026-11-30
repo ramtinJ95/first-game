@@ -34,6 +34,11 @@ export function peaceVerdict(state: State, answer: PeaceAnswer): string {
   return reasonText(state, answer.verdict);
 }
 
+/** Whether the answer is only that the enemy will not talk yet, which holds for every offer alike. */
+export function waitsToTalk(answer: PeaceAnswer): boolean {
+  return answer.problem === undefined && answer.wish.talksFrom !== undefined;
+}
+
 /** Terms the panel puts ready for the player to offer, with what the enemy would answer. */
 export interface PeaceChoice {
   readonly label: string;
@@ -71,6 +76,8 @@ export interface WarRow {
   /** The player's offer that waits, sent or still queued for the next day. */
   readonly ourOffer: string | undefined;
   readonly choices: readonly PeaceChoice[];
+  /** That the enemy will not talk of peace yet, told once for every offer. */
+  readonly talks: string | undefined;
   readonly volatile: boolean;
 }
 
@@ -276,7 +283,8 @@ export function truceText(
   madeOn: number = state.day,
 ): string {
   const days = peaceTruceDays(state, state.player, enemy, terms);
-  return `This peace starts a truce of ${whole(days)} days, until ${dateText(madeOn + days)}.`;
+  const paid = days - TRUCE_DAYS;
+  return `This peace starts a truce of ${whole(days)} days, until ${dateText(madeOn + days)}.${paid > 0 ? ` The payment adds ${whole(paid)} days to the ${whole(TRUCE_DAYS)} of any peace.` : ''}`;
 }
 
 /** Every war the player is in and how it stands, what peace is on offer, and the truces that hold. */
@@ -306,6 +314,8 @@ export function warRoomOf(state: State, pending: readonly Order[], world: World)
           : offer?.from === player
             ? `You offered ${name} ${peaceText(state, offer.terms, player)}. ${name} answers with the next day.`
             : undefined;
+      const choices = peaceChoices(state, enemy, promised);
+      const waiting = choices.find((choice) => waitsToTalk(choice.answer));
       return [
         {
           enemy,
@@ -333,7 +343,8 @@ export function warRoomOf(state: State, pending: readonly Order[], world: World)
                 }
               : undefined,
           ourOffer: ours,
-          choices: peaceChoices(state, enemy, promised),
+          choices,
+          talks: waiting && peaceVerdict(state, waiting.answer),
           volatile:
             standing.besieging.length + standing.besieged.length > 0 ||
             Object.values(state.battles).some((battle) => {

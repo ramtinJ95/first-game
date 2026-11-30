@@ -93,7 +93,7 @@ export default defineScenario({
       [warKey(calendar.player, carthage)]: newWar(carthage, calendar.player, 885 as Day),
     };
     await show(calendar);
-    await expect(panel.getByTestId('peace-verdict')).toContainText('before Year 3, day 215');
+    await expect(panel.getByTestId('peace-talks')).toContainText('before Year 3, day 215');
     await shot(
       'calendar-talks',
       'The existing shared year/day form covers both the war start and the first day of talks',
