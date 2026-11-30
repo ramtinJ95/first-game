@@ -472,24 +472,14 @@ test('a banner sailing from Roma to Carthago keeps to land inland and to the sea
   expect(JSON.stringify([departure, landing])).toBe(original);
 });
 
-test('an army the rules march into Lake Van stands where they put it, as on the lake shore', () => {
-  let previous = newGame(map, { seed: 1, player: 'persia' });
-  const army = Object.values(previous.armies).find((a) => a.owner === previous.player);
+test('an army a save made before lakes were walls left on Lake Van stands where it is, as on the lake shore', () => {
+  const current = newGame(map, { seed: 1, player: 'persia' });
+  const army = Object.values(current.armies).find((a) => a.owner === current.player);
   if (!army) throw new Error('Persia has no army');
   const to = { x: 5017, y: 2696.4 };
   expect(physical.lakes.inside(to.x, to.y)).toBe(true);
-  let current = tick(
-    previous,
-    [{ kind: 'moveArmy', faction: previous.player, army: army.id, to }],
-    world,
-  ).state;
-  for (let day = 0; day < 120 && current.armies[army.id]?.activity.kind !== 'idle'; day++) {
-    previous = current;
-    current = tick(previous, [], world).state;
-  }
-  const activity = current.armies[army.id]?.activity;
-  if (activity?.kind !== 'idle') throw new Error('the army never arrived');
-  expect(Math.hypot(activity.position.x - to.x, activity.position.y - to.y)).toBeLessThan(1);
+  army.activity = { kind: 'idle', position: to };
+  const activity = army.activity;
   for (const scale of [0.6, 1, 4]) {
     const camera = { centre: activity.position, scale };
     const toMap = (p: MapPoint) => screenToMap(camera, viewport, p);

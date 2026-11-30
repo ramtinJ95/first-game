@@ -53,6 +53,70 @@ function inProvince(id: string, { x, y }: MapPoint): boolean {
   });
 }
 
+/** A point inside the named lake, and a point on land just beyond its west and east shores. */
+function lakeCrossing(name: string) {
+  const lake = world.map.terrain.find((area) => area.kind === 'lake' && area.name === name);
+  if (!lake) throw new Error(`the map has no lake ${name}`);
+  const inLake = ({ x, y }: MapPoint) =>
+    lake.outline.some(([outer, ...holes]) => {
+      const within = (ring: readonly (readonly [number, number])[]) => {
+        let inside = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+          const [xi, yi] = ring[i] as [number, number];
+          const [xj, yj] = ring[j] as [number, number];
+          if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+        }
+        return inside;
+      };
+      return within(outer ?? []) && !holes.some(within);
+    });
+  const shoreKm = ({ x, y }: MapPoint) => {
+    let nearest = Number.POSITIVE_INFINITY;
+    for (const polygon of lake.outline) {
+      for (const ring of polygon) {
+        for (let i = 0; i < ring.length; i += 1) {
+          const [ax, ay] = ring[i] as [number, number];
+          const [bx, by] = ring[(i + 1) % ring.length] as [number, number];
+          const dx = bx - ax;
+          const dy = by - ay;
+          const t = Math.max(
+            0,
+            Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)),
+          );
+          nearest = Math.min(nearest, Math.hypot(ax + dx * t - x, ay + dy * t - y));
+        }
+      }
+    }
+    return nearest;
+  };
+  /** The lattice rounds the shore by up to 0.05 km, so only water farther out counts. */
+  const onWater = (point: MapPoint) => inLake(point) && shoreKm(point) > 0.1;
+  const ring = lake.outline[0]?.[0] ?? [];
+  const xs = ring.map(([x]) => x);
+  const ys = ring.map(([, y]) => y);
+  let best: { inside: MapPoint; width: number } | undefined;
+  for (let y = Math.min(...ys) + 0.5; y < Math.max(...ys); y += 1) {
+    const row = { x: 0, y: Math.round(y * 10) / 10 };
+    const hits: number[] = [];
+    for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.25) {
+      if (inLake({ x, y: row.y })) hits.push(x);
+    }
+    const width = hits.length;
+    if (width > (best?.width ?? 0)) {
+      const middle = hits[Math.floor(width / 2)] as number;
+      best = { inside: { x: Math.round(middle * 10) / 10, y: row.y }, width };
+    }
+  }
+  if (!best) throw new Error(`${name} has no interior`);
+  const { inside } = best;
+  const shore = (step: number): MapPoint => {
+    let x = inside.x;
+    while (inLake({ x, y: inside.y })) x += step;
+    return { x: Math.round((x + 15 * step) * 10) / 10, y: inside.y };
+  };
+  return { inside, west: shore(-0.1), east: shore(0.1), onWater };
+}
+
 function armyOf(state: GameState, id: ArmyId): Army {
   const army = state.armies[id];
   if (!army) throw new Error(`army ${id} is missing`);
@@ -140,6 +204,56 @@ describe('a march on land', () => {
     );
     expect(state).toEqual(buildFixture());
     expectConsistent(state);
+  });
+
+  const LAKES = ['Lago di Como', 'Lago di Garda', 'Lake Geneva', 'Lake Urmia', 'Lake Van'];
+
+  test('a destination in Lake Como is rejected, saying it is in a lake', () => {
+    const { inside } = lakeCrossing('Lago di Como');
+    const state = buildFixture();
+    expect(executeOrder(state, moveRoman(inside), world)?.reason).toBe(
+      `destination ${inside.x}, ${inside.y} is in a lake`,
+    );
+    expect(state).toEqual(buildFixture());
+    expectConsistent(state);
+  });
+
+  test('an army a save left on Lake Como wades to the nearest shore and marches on', () => {
+    const { inside, east } = lakeCrossing('Lago di Como');
+    const state = buildFixture();
+    armyOf(state, FIXTURE.romanArmy).activity = { kind: 'idle', position: inside };
+    expect(executeOrder(state, moveRoman(east), world)).toBeUndefined();
+    const { activity } = armyOf(state, FIXTURE.romanArmy);
+    if (activity.kind !== 'marching') throw new Error('the army is not marching');
+    const [ashore] = activity.waypoints;
+    if (!ashore) throw new Error('the march has no waypoints');
+    expect(distance(inside, ashore)).toBeLessThan(3);
+    expect(activity.waypoints.at(-1)).toEqual(east);
+    expectConsistent(state);
+  });
+
+  test('an army a save left on Lake Urmia beside an island wades to the mainland, not the island', () => {
+    const water = { x: 5272.7, y: 2790.3 };
+    const to = { x: 5200, y: 2760 };
+    expect(landPath(world, water, to)).toBeInstanceOf(Array);
+  });
+
+  test.each(LAKES)('a march from one shore of %s to the other goes round it', (name) => {
+    const { west, east, onWater } = lakeCrossing(name);
+    const path = landPath(world, west, east);
+    if (typeof path === 'string') throw new Error(path);
+    let at = west;
+    for (const point of path) {
+      const steps = Math.ceil(distance(at, point) / 0.2);
+      for (let i = 0; i <= steps; i += 1) {
+        const p = {
+          x: at.x + ((point.x - at.x) * i) / steps,
+          y: at.y + ((point.y - at.y) * i) / steps,
+        };
+        expect(onWater(p), `${p.x}, ${p.y}`).toBe(false);
+      }
+      at = point;
+    }
   });
 
   test('a destination off the map is rejected', () => {

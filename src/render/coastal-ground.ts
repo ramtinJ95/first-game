@@ -13,7 +13,7 @@ const AIR = new Set(['smoke', 'dust', 'arrow', 'javelin', 'blaze']);
 
 /**
  * The rendered surface and its exact continuous ground-contact query. Lakes count as
- * land, as they do for the rules that march armies over them; the coast is what moved.
+ * land here; the rules keep armies off them, so the coast is what moved.
  */
 export function coastalSurface(
   coast: () => AreaIndex,
