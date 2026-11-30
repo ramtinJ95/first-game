@@ -9,7 +9,7 @@ import { warKey } from '../state/war.ts';
  * pair from flipping between war and peace, and it is short enough that a ten-year game
  * still sees the same rivals fight again.
  */
-export const TRUCE_DAYS = 365;
+export const TRUCE_DAYS = Number(process.env.TRUCE_DAYS ?? 365);
 
 /**
  * A paid peace binds longer, by this many days for each point the payer gave, so the

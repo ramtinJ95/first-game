@@ -1,6 +1,7 @@
 import type { CityId, FactionId } from '../ids.ts';
 import type { Order } from '../orders/orders.ts';
 import { truceBetween } from '../peace/truce.ts';
+import { powersFighting } from '../wars.ts';
 import { BLOCKADE_ODDS } from '../systems/sieges.ts';
 import { distance } from '../world/find-path.ts';
 import { endRate, tradeIncome } from '../trade/routes.ts';
@@ -109,8 +110,8 @@ export interface WarReadiness {
  * How near a great power stands to declaring war on another faction, by its odds or, for
  * a rival it may press, by its uncommitted strength over RIVAL_PRESSURE_ODDS, whichever
  * is nearer. A power whose strength is all held back by its wars stands at 0. Nothing
- * when it could not declare on that faction at all: at war or in a truce with it, out of
- * reach, or with no army ready to march.
+ * when it could not declare on that faction at all: at war or in a truce with it, fought by
+ * another great power (`powersFighting`), out of reach, or with no army ready to march.
  */
 export function warReadiness(
   state: State,
@@ -255,7 +256,8 @@ function reckon(context: Context) {
         other.id !== faction &&
         other.defeatedOn === null &&
         !enemies.has(other.id) &&
-        !truceBetween(state, faction, other.id),
+        !truceBetween(state, faction, other.id) &&
+        powersFighting(state, other.id, faction).length === 0,
     )
     .flatMap((other) => {
       let bound = 0;
@@ -282,7 +284,8 @@ function reckon(context: Context) {
   const pressureOn = (rival: FactionId) => {
     if (atWarWithPower || rival === faction || !rivals.has(rival)) return undefined;
     if ((citiesOf.get(rival)?.length ?? 0) > homelandOf(context.world, rival)) return undefined;
-    if (truceBetween(state, faction, rival)) return undefined;
+    if (truceBetween(state, faction, rival) || powersFighting(state, rival, faction).length > 0)
+      return undefined;
     return pressureFree / Math.max(1, strength.get(rival) ?? 0) / (1 - stayedHome(rival));
   };
 
