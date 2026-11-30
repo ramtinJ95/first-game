@@ -36,7 +36,7 @@ function mediolanumFalls(): GameState {
   return tick(state, [], world).state;
 }
 
-/** The day less the AI's notice, its costliest system here, which writes only what the AI reads. */
+/** The day less the AI's notice, its costliest system here, which no fate's yield reads. */
 const DAY = SYSTEMS.filter((system) => system !== notice);
 
 function play(state: GameState, choice: FateChoice, days: number): GameState {
