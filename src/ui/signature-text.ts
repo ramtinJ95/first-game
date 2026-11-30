@@ -45,7 +45,7 @@ const OWN_TROOP_TEXT: Readonly<Record<Exclude<Troop, SharedTroop>, string>> = {
     'Hardest to break: loses fewer men and holds its nerve longer than spearmen, but hits softer. Costs more for fewer men.',
   warElephants:
     'Crushes infantry: hits infantry harder and loses fewer men than heavy cavalry, but breaks sooner. Costs more.',
-  numidianHorse: 'Quick raiders: marches faster than light cavalry, but hits softer. Costs more.',
+  numidianHorse: 'Fast horse: marches faster than light cavalry, but hits softer. Costs more.',
   phalangites:
     'A wall against horse: loses fewer men to cavalry than spearmen, but loses more men to missile troops. Costs more.',
   companionCavalry:

@@ -13,7 +13,7 @@ import { defineScenario } from '../scenario.ts';
 export default defineScenario({
   name: 'war-declared',
   title:
-    'A great power that declares war on the player stops the game, with the forces it weighed and what to do first, and has its own Game menu switch, at 1280 × 720',
+    'A great power that declares war on the player stops the game, with the forces it weighed and what to do first, which knows the food, and has its own Game menu switch, at 1280 × 720',
   async run({ page, shot }) {
     await openGame(page, { pauses: true });
     await resizeTo(page, { width: 1280, height: 720 });
@@ -32,9 +32,13 @@ export default defineScenario({
       .getByRole('listitem')
       .filter({
         hasText:
-          /^.*Carthage declared war on you, its armies ready against your forces near Roma\. First march your armies to Roma, or raise men: /,
+          /^.*Carthage declared war on you, its armies ready against your forces near Roma\. First march your armies to Roma\. Men raised now would desert: food feeds no more\. Canals at /,
       });
     await expect(declared.getByTestId('alert-paused')).toBeVisible();
+    await expect(
+      page.getByTestId('alerts').getByRole('listitem').filter({ hasText: 'Canals at Ariminum' }),
+      'the fix is named once on the day',
+    ).toHaveCount(1);
     await expect(page.getByTestId('time-controls-day')).toHaveAttribute(
       'data-day',
       String(state.day + 1),
@@ -42,7 +46,7 @@ export default defineScenario({
     await untilDrawn(page);
     await shot(
       'war-declared-1280',
-      "1280 × 720: Carthage's declaration of war stops the game, marked Paused, naming Roma, whose forces it weighed, and the men to raise first",
+      "1280 × 720: Carthage's declaration of war stops the game, marked Paused, naming Roma, whose forces it weighed; Rome's food feeds no more men, so it names the Canals that would feed them in place of men to raise",
     );
     await page.getByRole('button', { name: 'Game', exact: true }).click();
     await expect(page.getByTestId('pause-declared')).toBeChecked();

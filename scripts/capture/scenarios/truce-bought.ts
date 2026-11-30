@@ -35,7 +35,7 @@ export default defineScenario({
     );
     await choice.getByRole('button').click();
     await resume(page);
-    await expect(page.getByTestId('alerts')).toContainText(`The truce holds until ${until}`);
+    await expect(page.getByTestId('alerts')).toContainText(`, until ${until}`);
     await pause(page);
     await expect(wars.getByText(/^Truce with Carthage:/)).toBeVisible();
     await shot(

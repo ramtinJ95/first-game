@@ -1039,6 +1039,20 @@ describe('how near each power at peace stands to declaring war, as the wars pane
     troop: 'skirmishers',
   } as const;
 
+  test('with men in training and food that feeds no more, it advises raising no more', () => {
+    const { ordered } = trainingFor(-1);
+    spearmenOf(ordered, rome).men = 4000;
+    spearmenOf(ordered, carthage).men = 8000;
+    const roma = ordered.cities['roma' as CityId];
+    if (!roma) throw new Error('no Roma');
+    roma.garrison = 80_000;
+    const line = lineOf(starving(ordered));
+    expect(line).toMatch(
+      /Skirmishers in training at Roma muster on Year 1, day 110\. Raise no more besides them: food feeds no more\. Canals at \w+, 4,000 gold, feed 833 more/,
+    );
+    expect(line).not.toContain('Skirmishers cost');
+  });
+
   test("names the men already in training, and their day, before what more could be ordered: the tester's second lot", () => {
     expect(lineOf(trainingFor(10).ordered)).toContain(
       'More men lower it, not guards. Skirmishers in training at Roma muster on Year 1, day 110. Besides them, order Skirmishers now for 900 gold; they muster and lower it from Year 1, day 110, but it may declare that same day, before they muster.',
@@ -1588,6 +1602,15 @@ describe('a declaration of war on the player stops the game', () => {
     ]);
     expect(news[0]?.pause).toEqual({ kind: 'declared' });
     expect(stopsOfDay(news, ALL_PAUSES, new Set()).stop).toBe(true);
+  });
+
+  test('to a realm whose food feeds no more men, the advice says the men would desert and what would feed them', () => {
+    const news = declared(starving(game(8000, 'full', 100)));
+    expect(news.map((alert) => alert.text)).toEqual([
+      expect.stringMatching(
+        /^Carthage declared war on you, its armies ready against your forces near Roma\. First march your armies to Roma\. Men raised now would desert: food feeds no more\. Canals at \w+, 4,000 gold, feed 833 more\.$/,
+      ),
+    ]);
   });
 
   test('a power that weighed the field armies is told so, with the men to raise', () => {

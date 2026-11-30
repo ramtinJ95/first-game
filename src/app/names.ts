@@ -136,6 +136,30 @@ export function dateText(day: number): string {
   return `Year ${Math.floor((day - 1) / 365) + 1}, day ${((day - 1) % 365) + 1}`;
 }
 
+const YEAR_WORDS = [
+  'no',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+];
+
+/** A span of days in years and days, as "three years", "one year and 30 days" or "200 days". */
+export function spanText(days: number): string {
+  const years = Math.floor(days / 365);
+  const rest = days - years * 365;
+  const dayWords = `${whole(rest)} ${rest === 1 ? 'day' : 'days'}`;
+  if (years === 0) return dayWords;
+  const yearWords = `${YEAR_WORDS[years] ?? whole(years)} ${years === 1 ? 'year' : 'years'}`;
+  return rest === 0 ? yearWords : `${yearWords} and ${dayWords}`;
+}
+
 export function whole(value: number): string {
   return Math.round(value).toLocaleString('en');
 }

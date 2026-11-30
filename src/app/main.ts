@@ -39,6 +39,7 @@ import { showFrameMeter } from './frame-meter.ts';
 import { guardNewsOfDay } from './guard-news.ts';
 import { BUILDING_HINT_KEY, buildingHintOfDay } from './building-hint.ts';
 import { advanceNewsOfDay } from './advance-news.ts';
+import { FOOD_CAP_KEY, foodCapNewsOfDay } from './food-cap.ts';
 import { unpaidNewsOfDay } from './unpaid-news.ts';
 import { refusalText } from './names.ts';
 import { alertsInSight, followJoin, seesPick, sightOfAll } from './sighted.ts';
@@ -264,34 +265,40 @@ const clock = createClock({
     const leader = leaderNews(before, after, leaderTold);
     leaderTold = leader.told;
     const hint = buildingHintOfDay(before, after, toldOnce);
+    const news = [
+      ...alertsInSight(alertsOfDay(before, after, events, occupied, toldOnce, world), saw, sees),
+      ...sightingsOfDay(before, after, saw, sees, world, toldOnce),
+      ...weak.alerts,
+      ...shortage.alerts,
+      ...trade.alerts,
+      // The world's news reaches every power, whether it sees the place or not.
+      ...worldNewsOfDay(before, after, events, world),
+      ...leader.alerts,
+      ...threatFadedNewsOfDay(before, after, world, toldOnce),
+      ...threatNewsOfDay(
+        before,
+        after,
+        world,
+        toldOnce,
+        trainingThreats,
+        newsPauses && pauses.warThreat,
+      ),
+      ...guardNewsOfDay(before, after),
+      ...unpaidNewsOfDay(before, after, events),
+      ...hint,
+      ...advanceNewsOfDay(before, after, events, toldOnce, hint.length > 0),
+    ];
+    const foodCap = foodCapNewsOfDay(before, after, world, toldOnce, news);
     const stops = stopsOfDay(
-      groupAlerts([
-        ...alertsInSight(alertsOfDay(before, after, events, occupied, toldOnce, world), saw, sees),
-        ...sightingsOfDay(before, after, saw, sees, world, toldOnce),
-        ...weak.alerts,
-        ...shortage.alerts,
-        ...trade.alerts,
-        // The world's news reaches every power, whether it sees the place or not.
-        ...worldNewsOfDay(before, after, events, world),
-        ...leader.alerts,
-        ...threatFadedNewsOfDay(before, after, world, toldOnce),
-        ...threatNewsOfDay(
-          before,
-          after,
-          world,
-          toldOnce,
-          trainingThreats,
-          newsPauses && pauses.warThreat,
-        ),
-        ...guardNewsOfDay(before, after),
-        ...unpaidNewsOfDay(before, after, events),
-        ...hint,
-        ...advanceNewsOfDay(before, after, events, toldOnce, hint.length > 0),
-      ]),
+      groupAlerts([...news, ...foodCap.alerts]),
       newsPauses ? pauses : NO_PAUSES,
       toldOnce,
     );
-    toldOnce = hint.length > 0 ? new Set([...stops.told, BUILDING_HINT_KEY]) : stops.told;
+    toldOnce = new Set([
+      ...stops.told,
+      ...(hint.length > 0 ? [BUILDING_HINT_KEY] : []),
+      ...(foodCap.spent ? [FOOD_CAP_KEY] : []),
+    ]);
     if (stops.news.length > 0) {
       chronicle = withNews(chronicle, stops.news).slice(0, CHRONICLE_KEPT);
     }

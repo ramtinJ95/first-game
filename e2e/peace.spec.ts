@@ -121,7 +121,7 @@ test.describe('peace', () => {
 
     await resume(page);
     await expect(page.getByTestId('alerts')).toContainText(
-      `Peace with Carthage as things stand. The truce holds until ${promised}`,
+      `Peace with Carthage as things stand. The truce lasts three years, until ${promised}`,
     );
     await pause(page);
     await expect(panel.getByTestId('truce-row')).toHaveText(

@@ -21,6 +21,7 @@ import {
   armyTitle,
   buildingList,
   dateText,
+  spanText,
   factionName,
   placeName,
   peaceFundsText,
@@ -532,21 +533,35 @@ export function sightingsOfDay(
   return [...groups.values()].flatMap((group): Alert[] => {
     const [first] = group;
     if (!first) return [];
-    const men = whole(group.reduce((sum, { men }) => sum + men, 0));
+    const count = group.reduce((sum, { men }) => sum + men, 0);
+    const men = whole(count);
     const owner = factionName(after, first.owner);
+    const city = Object.hasOwn(after.cities, first.target.key)
+      ? after.cities[first.target.key as CityId]
+      : undefined;
+    const besieging = Object.values(after.sieges)
+      .filter((siege) => siege.city === city?.id)
+      .flatMap((siege) => siege.besiegers)
+      .reduce((sum, id) => {
+        const army = after.armies[id];
+        return sum + (army ? menOf(after, army) : 0);
+      }, 0);
+    // Men too few to cut a city's food, with any besieging it already, cannot take it, so they do not stop the game.
+    const few = city !== undefined && count + besieging < BLOCKADE_ODDS * city.garrison;
+    const text =
+      group.length === 1
+        ? first.alone
+        : first.by === 'sea'
+          ? `${group.length} fleets of ${owner} with ${men} men are sailing for ${first.target.name}`
+          : `${group.length} armies of ${owner} with ${men} men are marching on ${first.target.name}`;
     return [
       {
         kind: 'enemySighted',
         day,
         tone: 'bad',
-        text:
-          group.length === 1
-            ? first.alone
-            : first.by === 'sea'
-              ? `${group.length} fleets of ${owner} with ${men} men are sailing for ${first.target.name}`
-              : `${group.length} armies of ${owner} with ${men} men are marching on ${first.target.name}`,
+        text: few ? `${text}, too few to starve its garrison of ${whole(city.garrison)}` : text,
         focus: first.focus,
-        pause: { kind: 'sighted', once: warOnce(after, first.owner) },
+        ...(!few && { pause: { kind: 'sighted' as const, once: warOnce(after, first.owner) } }),
       },
     ];
   });
@@ -856,7 +871,9 @@ function eventAlert(
       const other = a === player ? b : b === player ? a : undefined;
       if (other) {
         const truce = after.truces[warKey(a, b)];
-        const until = truce ? `. The truce holds until ${dateText(truce.endsOn)}` : '';
+        const until = truce
+          ? `. The truce lasts ${spanText(truce.endsOn - truce.since)}, until ${dateText(truce.endsOn)}`
+          : '';
         return {
           kind: 'peaceMade',
           tone: 'good',

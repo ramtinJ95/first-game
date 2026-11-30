@@ -143,6 +143,15 @@ function carthageDeclaresOnFewMen(): GameState {
   return state;
 }
 
+/** Carthage's five fleets on Roma as in `fiveFleetsOnRoma`, against a garrison of 2,000, fewer than their 2,129 men, so they could cut its food and stop the game. */
+function fleetsOnFewerMen(): GameState {
+  const state = fiveFleetsOnRoma();
+  const roma = state.cities['roma' as CityId];
+  if (!roma) throw new Error('no Roma');
+  roma.garrison = 2000;
+  return state;
+}
+
 /** Rome with Marching rations one day from done and nothing else to study after it. */
 function advanceDoneTomorrow(): GameState {
   const state = startGame();
@@ -449,13 +458,19 @@ const STOPS: readonly {
       'You hold no more cities than at the start, so Carthage needs 14% less of the strength to declare war on you: 1.5% for each year of the game, to at most 15%. Holding more cities than at the start ends it.',
   },
   {
+    name: 'a declaration of war, to a realm whose food feeds no more men',
+    make: carthageDeclaresWar,
+    line: /Carthage declared war on you, .*First march your armies to Roma\. Men raised now would desert: food feeds no more\. Canals at/,
+    shot: 'war-declared-hungry',
+  },
+  {
     name: 'a declaration of war, to a realm that can raise no men',
     make: carthageDeclaresOnFewMen,
     line: /Carthage declared war on you, .*First march your armies to Roma; you can raise no men now: Skirmishers need 500 men/,
     shot: 'war-declared',
   },
   { name: 'a city in danger', make: alone(ownCityInDangerTomorrow), line: /is in danger/ },
-  { name: 'fleets sighted', make: alone(fiveFleetsOnRoma), line: /sail|march/ },
+  { name: 'fleets sighted', make: alone(fleetsOnFewerMen), line: /sail|march/ },
   { name: 'a weak siege', make: alone(weakSiegeOfMediolanum), line: /Too few|too weak/ },
   { name: 'a battle', make: alone(battleTomorrow), line: /Battle at Roma/ },
   {

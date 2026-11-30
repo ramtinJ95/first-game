@@ -17,7 +17,7 @@ import { BUILDINGS, type BuildingKind } from '../sim/buildings/buildings.ts';
 import { buildingGain } from '../sim/buildings/gains.ts';
 import type { City } from '../sim/state/city.ts';
 import { beleaguered } from '../sim/systems/sieges.ts';
-import { buildRefusal } from '../sim/buildings/build.ts';
+import { buildBarrier, buildRefusal } from '../sim/buildings/build.ts';
 import type { CityId } from '../sim/ids.ts';
 import type { Stores } from '../sim/state/faction.ts';
 import { signed, unrestDaysLeft } from './describe.ts';
@@ -457,17 +457,21 @@ function storeByDay(
 /**
  * The player's city where the first level, or else the second, could be started today: the one
  * named, else the first other by id. A city that has the first level is offered its second.
+ * With `anyGold`, whatever the treasury holds.
  */
 function siteFor<K extends BuildingKind>(
   state: DeepReadonly<GameState>,
   at: CityId | undefined,
   kinds: readonly K[],
+  anyGold = false,
 ): { city: DeepReadonly<City>; kind: K } | undefined {
   const own = Object.values(state.cities)
     .filter((city) => city.owner === state.player)
     .sort((a, b) => (a.id === at ? -1 : b.id === at ? 1 : a.id < b.id ? -1 : 1));
   for (const city of own) {
-    const kind = kinds.find((k) => buildRefusal(state, city, k) === undefined);
+    const kind = kinds.find(
+      (k) => (anyGold ? buildBarrier : buildRefusal)(state, city, k) === undefined,
+    );
     if (kind) return { city, kind };
   }
   return undefined;
@@ -476,8 +480,11 @@ function siteFor<K extends BuildingKind>(
 const barracksSite = (state: DeepReadonly<GameState>, at: CityId | undefined) =>
   siteFor(state, at, ['barracks', 'drillField'] as const);
 
-export const canalSite = (state: DeepReadonly<GameState>, at: CityId | undefined) =>
-  siteFor(state, at, ['canals', 'reservoirs'] as const);
+export const canalSite = (
+  state: DeepReadonly<GameState>,
+  at: CityId | undefined,
+  anyGold = false,
+) => siteFor(state, at, ['canals', 'reservoirs'] as const, anyGold);
 
 /** The longest wait the warning names; a raise that needs longer waits for better income instead. */
 const MAX_WAIT = 3650;

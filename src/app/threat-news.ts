@@ -10,7 +10,7 @@ import { areAtWar, powersFighting } from '../sim/wars.ts';
 import { warKey } from '../sim/state/war.ts';
 import { canFight, positionOf, standsWithin, strengthOf } from '../sim/ai/situation.ts';
 import { distance } from '../sim/world/find-path.ts';
-import { menOf, UPKEEP_PER_MAN } from '../sim/systems/economy.ts';
+import { foodPerManOf, menOf } from '../sim/systems/economy.ts';
 import type { Army } from '../sim/state/army.ts';
 import type { MapPoint } from '../sim/state/map-point.ts';
 import type { World } from '../sim/world/world.ts';
@@ -678,10 +678,13 @@ export function declarationNews(
     ? `march your armies to ${front.name}${besieger ? `, which ${factionName(after, besieger)} besieges` : ''}`
     : undefined;
   const advice = orderAdvice(after, after.factions[after.player]?.stores, undefined);
+  const hungry = advice.kind !== 'none' ? unfed(after, world, advice.troop) : undefined;
   const first =
-    advice.kind !== 'none'
-      ? `First ${march ? `${march}, or ` : ''}raise men: ${advice.text}.`
-      : `${march ? `First ${march}; you` : 'You'} can raise no men now${advice.text === '' ? ': no city of yours may recruit' : `: ${advice.text}`}.`;
+    hungry !== undefined
+      ? `${march ? `First ${march}. ` : ''}${FED_NO_MORE}${hungry || (march ? '' : '. Fight with the armies you have')}.`
+      : advice.kind !== 'none'
+        ? `First ${march ? `${march}, or ` : ''}raise men: ${advice.text}.`
+        : `${march ? `First ${march}; you` : 'You'} can raise no men now${advice.text === '' ? ': no city of yours may recruit' : `: ${advice.text}`}.`;
   return {
     text: `${name} declared war on you, its armies ready ${weighed(before, threat)}. ${first}`,
     at: front?.position,
@@ -1237,14 +1240,59 @@ function notCounted(army: DeepReadonly<Army>, point: MapPoint): { text: string; 
 /**
  * Whether `troop` raised at `city` now would leave the realm short of food, so that men desert,
  * as the recruit card reckons it: with the days the troop trains at that city, which Barracks
- * shorten, since men who muster sooner eat sooner.
+ * shorten, since men who muster sooner eat sooner. With `formations`, that many raised there
+ * at once.
  */
-export function menDesertIfRaised(state: State, world: World, troop: Troop, city: CityId): boolean {
+export function menDesertIfRaised(
+  state: State,
+  world: World,
+  troop: Troop,
+  city: CityId,
+  formations = 1,
+): boolean {
   const at = state.cities[city];
   if (!at) return false;
   const days = trainingDaysAt(at, troop);
-  return recruitForecast(state, [], world, troop, days, city).short.food !== undefined;
+  const more = formations - 1;
+  const order = { kind: 'recruit', faction: state.player, city, troop } as const;
+  const pending = Array.from({ length: more }, () => order);
+  const paid = more > 0 ? paidFor(state, troop, more) : state;
+  return recruitForecast(paid, pending, world, troop, days, city).short.food !== undefined;
 }
+
+/** A copy of the day whose stores also pay for `count` more formations of `troop`, so only the food decides whether they hold. */
+function paidFor(state: State, troop: Troop, count: number): State {
+  const copy = structuredClone(state) as GameState;
+  const stores = copy.factions[state.player]?.stores;
+  if (stores) {
+    stores.gold = Math.max(0, stores.gold) + count * TROOPS[troop].recruit.gold;
+    stores.manpower = Math.max(0, stores.manpower) + count * TROOPS[troop].recruit.men;
+  }
+  return copy;
+}
+
+/** The player's city that trains `troop` soonest among those that may recruit now. */
+export function quickestRecruiter(state: State, troop: Troop): CityId | undefined {
+  const cities = Object.values(state.cities).filter(
+    (city) => city.owner === state.player && city.unrestDays === 0 && !beleaguered(state, city),
+  );
+  const days = (city: (typeof cities)[number]) => trainingDaysAt(city, troop);
+  return cities.sort((a, b) => days(a) - days(b))[0]?.id;
+}
+
+/**
+ * What would feed more men, as the recruit card names it: "Canals at Roma, 4,000 gold, feed 833
+ * more", or nothing when no city can build it, with `anyGold` whatever the treasury holds.
+ */
+export function foodFix(state: State, anyGold = false): string | undefined {
+  const site = canalSite(state, undefined, anyGold);
+  if (!site) return undefined;
+  const { name, gold, food } = BUILDINGS[site.kind];
+  return `${name} at ${site.city.name}, ${whole(gold)} gold, feed ${whole(Math.floor(food / foodPerManOf(state, state.player)))} more`;
+}
+
+/** What every line that would advise raising men says instead when food feeds no more. */
+export const FED_NO_MORE = 'Men raised now would desert: food feeds no more';
 
 /**
  * When `troop` raised now would leave the realm short of food, as the recruit card reckons it,
@@ -1253,16 +1301,10 @@ export function menDesertIfRaised(state: State, world: World, troop: Troop, city
  * are fed.
  */
 function unfed(state: State, world: World, troop: Troop): string | undefined {
-  const cities = Object.values(state.cities).filter(
-    (city) => city.owner === state.player && city.unrestDays === 0 && !beleaguered(state, city),
-  );
-  const days = (city: (typeof cities)[number]) => trainingDaysAt(city, troop);
-  const [fastest] = cities.sort((a, b) => days(a) - days(b));
-  if (!fastest || !menDesertIfRaised(state, world, troop, fastest.id)) return undefined;
-  const site = canalSite(state, undefined);
-  if (!site) return '';
-  const { name, gold, food } = BUILDINGS[site.kind];
-  return `. ${name} at ${site.city.name}, ${whole(gold)} gold, feed ${whole(Math.floor(food / UPKEEP_PER_MAN.food))} more`;
+  const fastest = quickestRecruiter(state, troop);
+  if (!fastest || !menDesertIfRaised(state, world, troop, fastest)) return undefined;
+  const fix = foodFix(state);
+  return fix ? `. ${fix}` : '';
 }
 
 /**
@@ -1310,15 +1352,18 @@ function raiseAdvice(
         )
       : men;
     const more = orderAdvice(state, stores, by);
+    const hungry = world && more.kind !== 'none' ? unfed(waiting, world, more.troop) : undefined;
     const then =
-      more.kind === 'none'
-        ? `You can raise no more now${more.text === '' ? '' : `: even ${more.text}`}`
-        : `Besides them, ${more.text}`;
+      hungry !== undefined
+        ? `Raise no more besides them: food feeds no more${hungry}`
+        : more.kind === 'none'
+          ? `You can raise no more now${more.text === '' ? '' : `: even ${more.text}`}`
+          : `Besides them, ${more.text}`;
     return `More men lower it, not guards. ${told}. ${then}`;
   }
   const advice = orderAdvice(state, stores, by);
   const hungry = world && advice.kind !== 'none' ? unfed(waiting, world, advice.troop) : undefined;
-  if (hungry !== undefined) return `Men raised now would desert: food feeds no more${hungry}`;
+  if (hungry !== undefined) return `${FED_NO_MORE}${hungry}`;
   if (advice.kind === 'none')
     return advice.text === ''
       ? 'More men lower it, not guards, but no city of yours may recruit now'
