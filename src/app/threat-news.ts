@@ -668,7 +668,15 @@ export function declarationNews(
   const threat = readinessOf(before, world, power);
   if (!threat) return { text: `${name} declared war on you.`, at: undefined };
   const front = threat.pressed ? undefined : after.cities[threat.front];
-  const march = front ? `march your armies to ${front.name}` : undefined;
+  const besieger =
+    front &&
+    Object.values(after.sieges)
+      .find((siege) => siege.city === front.id)
+      ?.besiegers.map((army) => after.armies[army]?.owner)
+      .find((owner) => owner !== undefined && owner !== power);
+  const march = front
+    ? `march your armies to ${front.name}${besieger ? `, which ${factionName(after, besieger)} besieges` : ''}`
+    : undefined;
   const advice = orderAdvice(after, after.factions[after.player]?.stores, undefined);
   const first =
     advice.kind !== 'none'

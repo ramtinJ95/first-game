@@ -7,6 +7,7 @@ import { BONUSES } from '../sim/signatures.ts';
 import { ADMIN_CITIES, adminCitiesOf } from '../sim/systems/economy.ts';
 import { GUARD_GOLD, guardGoldOf } from '../sim/guards.ts';
 import { REFORM_DAYS, reformDaysOf } from '../sim/systems/battles.ts';
+import { TROOPS, type SharedTroop, type Troop } from '../sim/troops.ts';
 
 const as = (power: PowerId) => power as string as FactionId;
 
@@ -36,4 +37,28 @@ export function bonusText(faction: string): string | undefined {
 /** The power's own building and what it does, in one line. */
 export function ownBuildingText(power: PowerId): string {
   return `${BUILDINGS[SIGNATURE_BUILDINGS[power]].name}: ${BUILDING_TEXT[power]}.`;
+}
+
+const OWN_TROOP_TEXT: Readonly<Record<Exclude<Troop, SharedTroop>, string>> = {
+  legionaries: 'Best holding the line: hits harder and loses fewer men than swordsmen. Costs more.',
+  triarii:
+    'Hardest to break: loses fewer men and holds its nerve longer than spearmen, but hits softer. Costs more for fewer men.',
+  warElephants:
+    'Crushes infantry: hits infantry harder and loses fewer men than heavy cavalry, but breaks sooner. Costs more.',
+  numidianHorse: 'Quick raiders: marches faster than light cavalry, but hits softer. Costs more.',
+  phalangites:
+    'A wall against horse: loses fewer men to cavalry than spearmen, but loses more men to missile troops. Costs more.',
+  companionCavalry:
+    'Shock horse: hits harder and holds its nerve longer than heavy cavalry. Costs more.',
+  nileArchers: 'Hard to rush: loses fewer men to infantry than archers. Costs more.',
+  chariots:
+    'Hunts archers: hits missile troops harder and marches faster than light cavalry, but loses more men to infantry. Costs more for fewer men.',
+  cataphracts: 'Armoured horse: loses fewer men than heavy cavalry, but hits softer. Costs more.',
+  horseArchers:
+    'Harries infantry: hits infantry harder and loses fewer men to infantry than light cavalry, but hits missile troops softer. Costs more.',
+};
+
+/** What a power's own troop does better than the shared troop it stands in for, and its cost; nothing for a shared troop. */
+export function ownTroopText(troop: Troop): string | undefined {
+  return TROOPS[troop].signature ? OWN_TROOP_TEXT[troop as Exclude<Troop, SharedTroop>] : undefined;
 }

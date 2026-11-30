@@ -84,3 +84,19 @@ export function stopsOfDay(
   });
   return { news: marked, told: spent, stop };
 }
+
+/**
+ * The chronicle with new lines on top, newest first. Among the lines of the newest day, those
+ * that stopped the game stay ahead of the rest, even of a line told a frame later.
+ */
+export function withNews(chronicle: readonly Alert[], lines: readonly Alert[]): Alert[] {
+  const merged = [...[...lines].reverse(), ...chronicle];
+  const day = merged[0]?.day;
+  const end = merged.findIndex((alert) => alert.day !== day);
+  const today = end < 0 ? merged : merged.slice(0, end);
+  return [
+    ...today.filter((alert) => alert.paused),
+    ...today.filter((alert) => !alert.paused),
+    ...merged.slice(today.length),
+  ];
+}
