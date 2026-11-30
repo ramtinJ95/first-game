@@ -16,7 +16,7 @@ function deepSurface(point: MapPoint, km: number) {
     const around = { x: point.x + Math.cos(a) * km, y: point.y + Math.sin(a) * km };
     if (surfaceAt(world.mesh, around) !== surface) return undefined;
   }
-  return surface === 'offMap' ? undefined : surface;
+  return surface === 'land' || surface === 'sea' ? surface : undefined;
 }
 
 /** Screen points, after the resize, that lie deep at sea or deep inland. */

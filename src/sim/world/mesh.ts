@@ -4,17 +4,17 @@ import { triangulate } from './triangulate.ts';
 /** The map stores coordinates rounded to 0.1 km, so ten lattice steps make a kilometre. */
 export const LATTICE_PER_KM = 10;
 
-export const SURFACES = ['offMap', 'land', 'sea'] as const;
+export const SURFACES = ['offMap', 'land', 'sea', 'lake'] as const;
 export type Surface = (typeof SURFACES)[number];
-const SURFACE_CODE: Record<Surface, number> = { offMap: 0, land: 1, sea: 2 };
+const SURFACE_CODE: Record<Surface, number> = { offMap: 0, land: 1, sea: 2, lake: 3 };
 
 /** Interior points this far apart, or none at 0. The experiment shows they only lengthen paths. */
 export const DEFAULT_STEINER_SPACING_KM = 0;
 
 /**
- * The extent triangulated with the coastline and the map edge as walls. Every
- * triangle lies wholly on land, wholly at sea, or wholly off the map, and a path
- * that crosses only open edges stays on one surface.
+ * The extent triangulated with the coastline, the lake shores and the map edge as walls.
+ * Every triangle lies wholly on land, wholly at sea, wholly in a lake, or wholly off the
+ * map, and a path that crosses only open edges stays on one surface.
  */
 export interface NavMesh {
   /** x, y in km per vertex. */
@@ -23,9 +23,9 @@ export interface NavMesh {
   triangles: Int32Array;
   /** The opposite half-edge of each half-edge, or -1 at the frame. */
   halfedges: Int32Array;
-  /** 1 where a half-edge is coastline or map edge. */
+  /** 1 where a half-edge is coastline, lake shore or map edge. */
   walls: Uint8Array;
-  /** The surface code per triangle: 0 off the map, 1 land, 2 sea. */
+  /** The surface code per triangle: 0 off the map, 1 land, 2 sea, 3 lake. */
   surface: Uint8Array;
   /** Triangles that reach each other across open edges share a component. */
   component: Int32Array;
@@ -70,6 +70,8 @@ export function buildNavMesh(map: GameMap, steinerSpacingKm = DEFAULT_STEINER_SP
   };
   addLine(extent, true);
   for (const line of coastline) addLine(line, false);
+  const lakes = lakeRings(map);
+  for (const ring of lakes) addLine(ring, true);
 
   if (steinerSpacingKm > 0) {
     const step = Math.round(steinerSpacingKm * LATTICE_PER_KM);
@@ -123,9 +125,10 @@ export function buildNavMesh(map: GameMap, steinerSpacingKm = DEFAULT_STEINER_SP
     }
     let code = SURFACE_CODE.offMap;
     if (!touchesFrame) {
-      code = onProvince(map, centroid(km, triangles, largest))
-        ? SURFACE_CODE.land
-        : SURFACE_CODE.sea;
+      const point = centroid(km, triangles, largest);
+      const lattice: [number, number] = [point[0] * LATTICE_PER_KM, point[1] * LATTICE_PER_KM];
+      if (insideOdd(lakes, lattice)) code = SURFACE_CODE.lake;
+      else code = onProvince(map, point) ? SURFACE_CODE.land : SURFACE_CODE.sea;
     }
     for (const t of members) surface[t] = code;
   }
@@ -188,6 +191,36 @@ function closeCoastline(map: GameMap): {
     }
   }
   return { extent: closed, coastline };
+}
+
+/** Every ring of every lake outline, an island's shore included, on the lattice. */
+function lakeRings(map: GameMap): [number, number][][] {
+  const rings: [number, number][][] = [];
+  for (const area of map.terrain) {
+    if (area.kind !== 'lake') continue;
+    for (const polygon of area.outline) {
+      for (const ring of polygon) {
+        const points = ring.map(([x, y]): [number, number] => [
+          Math.round(x * LATTICE_PER_KM),
+          Math.round(y * LATTICE_PER_KM),
+        ]);
+        const first = points[0] as [number, number];
+        if (samePoint(first, points[points.length - 1] as [number, number])) points.pop();
+        rings.push(points);
+      }
+    }
+  }
+  return rings;
+}
+
+/** Inside an odd number of rings: in a lake, and not on an island in it. */
+function insideOdd(
+  rings: readonly (readonly [number, number])[][],
+  point: [number, number],
+): boolean {
+  let inside = false;
+  for (const ring of rings) if (ringContains(ring, point)) inside = !inside;
+  return inside;
 }
 
 /** Lattice steps between an open coast end and the map edge that rounding can explain. */

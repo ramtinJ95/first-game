@@ -43,6 +43,7 @@ export function locate(mesh: NavMesh, point: MapPoint, surface: Surface): number
 export function surfaceAt(mesh: NavMesh, point: MapPoint): Surface {
   if (locate(mesh, point, 'land') >= 0) return 'land';
   if (locate(mesh, point, 'sea') >= 0) return 'sea';
+  if (locate(mesh, point, 'lake') >= 0) return 'lake';
   return 'offMap';
 }
 

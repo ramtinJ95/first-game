@@ -2,7 +2,7 @@ import type { CityId } from '../ids.ts';
 import type { GameMap } from '../map.ts';
 import type { MapPoint } from '../state/map-point.ts';
 import { distance, locate } from './find-path.ts';
-import { buildNavMesh, surfaceCode, type NavMesh } from './mesh.ts';
+import { buildNavMesh, surfaceCode, type NavMesh, type Surface } from './mesh.ts';
 
 /**
  * Everything the rules know about the map. It is built once from the map, never
@@ -35,12 +35,22 @@ export function nearestSea(
   from: MapPoint,
   component?: number,
 ): MapPoint | undefined {
+  return nearestOn(mesh, from, 'sea', component);
+}
+
+/** The point of the surface nearest the point, on the given component when one is given. */
+export function nearestOn(
+  mesh: NavMesh,
+  from: MapPoint,
+  surface: Surface,
+  component?: number,
+): MapPoint | undefined {
   const { triangles, points } = mesh;
-  const sea = surfaceCode('sea');
+  const code = surfaceCode(surface);
   let best: MapPoint | undefined;
   let bestDistance = Number.POSITIVE_INFINITY;
   for (let t = 0; t < triangles.length / 3; t += 1) {
-    if (mesh.surface[t] !== sea) continue;
+    if (mesh.surface[t] !== code) continue;
     if (component !== undefined && mesh.component[t] !== component) continue;
     for (let k = 0; k < 3; k += 1) {
       const a = triangles[3 * t + k] as number;
@@ -51,7 +61,7 @@ export function nearestSea(
         { x: points[2 * b] as number, y: points[2 * b + 1] as number },
       );
       const d = distance(from, point);
-      if (d < bestDistance && locate(mesh, point, 'sea') >= 0) {
+      if (d < bestDistance && locate(mesh, point, surface) >= 0) {
         bestDistance = d;
         best = point;
       }

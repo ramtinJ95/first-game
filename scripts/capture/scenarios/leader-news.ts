@@ -25,22 +25,22 @@ async function load(page: Page, state: GameState) {
 }
 
 /**
- * Seed 8 under the AI, days before Egypt takes the lead on day 1371. Played as an idle
- * Persia, so no offer or defeat stops the clock, and with no stop for a fate.
+ * Seed 8 under the AI, days before Macedon takes the lead from Persia on day 1522. Played
+ * as an idle Persia, so no offer or defeat stops the clock, and with no stop for a fate.
  */
-const BEFORE_EGYPT_LEADS = 1353;
-const AFTER_THE_LEAD = 1378;
+const BEFORE_MACEDON_LEADS = 1504;
+const AFTER_THE_LEAD = 1529;
 
 export default defineScenario({
   name: 'leader-news',
   title:
     'The leading-power news of a ten-year game around a change of lead, told once for each power that takes the lead',
   async run({ page, shot }) {
-    // Persia's army, sent by the AI before the page plays it, takes Petra on day 1357: its fate need not stop the clock.
+    // A city the AI takes while the page plays need not stop the clock for its fate.
     await page.addInitScript(() => localStorage.setItem('pauseOnFate', 'off'));
     await openGame(page);
     // Rome has fallen by then, so the page plays the world as Persia.
-    const tenYears = playAi(newGame(map, { seed: 8, player: 'rome' }), BEFORE_EGYPT_LEADS - 1);
+    const tenYears = playAi(newGame(map, { seed: 8, player: 'rome' }), BEFORE_MACEDON_LEADS - 1);
     tenYears.player = 'persia' as FactionId;
     await load(page, tenYears);
     await page.getByRole('button', { name: 'Speed 3', exact: true }).click();
@@ -55,7 +55,7 @@ export default defineScenario({
       .scrollIntoViewIfNeeded();
     await shot(
       'leader-news',
-      'Seed 8, the days around a change of lead: Egypt is told once as it takes the lead, and Carthage once as it takes it after',
+      'Seed 8, the days around a change of lead: Macedon is told once as it takes the lead from Persia',
     );
   },
 });
