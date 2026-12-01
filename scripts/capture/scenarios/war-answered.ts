@@ -44,6 +44,7 @@ function answered(start: GameState, world: World, bands: number, days: number, p
   if (!front) throw new Error('Carthage weighs no city of Rome');
   const news = createAnswerNews(world);
   const told: Alert[] = [];
+  let fell: number | undefined;
   for (let i = 0; i < days; i++) {
     const made: DayEvent[] = [];
     if (state.day === peaceOn) {
@@ -60,9 +61,10 @@ function answered(start: GameState, world: World, bands: number, days: number, p
     const taken = orders.filter((order) => !result.rejected.some((r) => r.order === order));
     news.onDay(state, result.state, [...made, ...result.events], taken);
     while (news.waiting) told.unshift(...news.next());
+    if (fell === undefined && result.state.cities[front]?.owner === carthage) fell = state.day;
     state = result.state;
   }
-  return { state, told };
+  return { state, told, fell };
 }
 
 /** `carthageNearsWar` with 6,400 Carthaginians, at full strength against Roma, the treaties kept for ten years. */
@@ -85,6 +87,8 @@ function fixtureCarthage(): GameState {
   const spearmen = state.formations[armyOf(state, carthage).formations[0] as FormationId];
   if (!spearmen) throw new Error('no Carthaginian army');
   spearmen.men = 3000;
+  // In the field between Roma and Capua, so Roma's garrison does not fight beside the legion.
+  armyOf(state, rome).activity = { kind: 'idle', position: { x: 2575, y: 2392 } };
   return state;
 }
 
@@ -93,11 +97,14 @@ function fixtureCarthage(): GameState {
  * a Carthage of 6,400 from its war on day 110 and put it off to day 212. The AI there takes
  * Capua before it tries Roma, so the third line comes from the small world of the unit tests:
  * 3 bands at Capua hold it against a Carthage that declares anyway, which without them takes
- * Capua on day 189, to a peace on day 194. Its focus is the full map's Capua.
+ * Capua, to a peace five days after. Its focus is the full map's Capua.
  */
 function answeredLines() {
   const later = answered(carthageAtRoma(), world, 3, 120);
-  const held = answered(fixtureCarthage(), fixtureWorld(), 3, 95, 194);
+  const fell = answered(fixtureCarthage(), fixtureWorld(), 0, 250).fell;
+  if (fell === undefined) throw new Error('Carthage never takes Capua');
+  const peaceOn = fell + 5;
+  const held = answered(fixtureCarthage(), fixtureWorld(), 3, peaceOn - 100 + 1, peaceOn);
   const capua = later.state.cities['capua' as CityId];
   if (!capua) throw new Error('no Capua');
   const lines = [

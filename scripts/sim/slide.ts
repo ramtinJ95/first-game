@@ -320,7 +320,7 @@ function play(player: Player, seed: number, years: number): Game {
         const high = (warReadiness(after, world, power.id, rome)?.readiness ?? 0) >= HELD_SHARE;
         const since = heldSince.get(power.id);
         if (since !== undefined && (!high || declared)) {
-          if (!declared) game.heldDays = Math.max(game.heldDays, day - since);
+          game.heldDays = Math.max(game.heldDays, day - since);
           heldSince.delete(power.id);
         }
         if (high && !declared && !heldSince.has(power.id)) heldSince.set(power.id, day);

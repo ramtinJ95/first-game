@@ -209,7 +209,8 @@ export function playCautiousRome(
         ? answerOrders(state, answering.city, answering.raise, follows, prepares, kept)
         : []
       ).filter((order) => !fighting || !MOVES.has(order.kind)),
-      ...(fighting ? keepOrders(state, kept) : []),
+      // While the answer holds every army at the warned city, it sends the kept ones home itself.
+      ...(fighting || !answering ? keepOrders(state, kept) : []),
     ];
     if (answering) answering.raise = false;
     // The reader plans its hires on the day as the answer and the trade before them leave it.
