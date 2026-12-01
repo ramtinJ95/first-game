@@ -1,0 +1,4 @@
+{
+  "adds": "Each faction's noticeDays: the days a great power has stood on notice against the player since its last truce with the player or any great power's war on it, which lower the odds it needs to declare on the player. A save from before it loads with none.",
+  "olderSavesLoad": true
+}

@@ -23,6 +23,7 @@ import { carthageClimbs } from '../../../e2e/climb-game.ts';
 import { carthageHeldByLepcis } from '../../../e2e/held-war-game.ts';
 import { warReadiness } from '../../../src/sim/ai/war.ts';
 import { GUARD_BAND, GUARD_DAYS, GUARD_DETER_DAYS } from '../../../src/sim/guards.ts';
+import { BOLD_DAYS, NOTICE_DAYS, NOTICE_SHARE } from '../../../src/sim/ai/thresholds.ts';
 import { buildWorld } from '../../../src/sim/world/world.ts';
 import { map } from '../../../e2e/support.ts';
 import { loadGame } from '../../../src/sim/save.ts';
@@ -319,6 +320,21 @@ function fewerMen(save: { state: GameState; told: readonly string[] }) {
   return save;
 }
 
+/**
+ * The save with Carthage held near war NOTICE_DAYS + BOLD_DAYS days, as bold as it grows, and its
+ * men cut by the share that takes off what it needs, so it stands about where it stood.
+ */
+function heldLong(save: { state: GameState; told: readonly string[] }) {
+  const punic = save.state.factions[carthage];
+  const spearmen = save.state.formations[armyOf(save.state, carthage).formations[0] as FormationId];
+  if (!punic || !spearmen) throw new Error('no Carthage');
+  punic.noticeDays = NOTICE_DAYS + BOLD_DAYS;
+  spearmen.men = Math.round(spearmen.men * NOTICE_SHARE);
+  return save;
+}
+
+const HELD_WORDS = `It needs 31% less: you have not grown, and it has stood near war ${NOTICE_DAYS + BOLD_DAYS} days\\.`;
+
 /** The longest stops, nine years on: each also says a power needs 14% less, since Rome has not grown, but the one that names a war leaves it to the At peace notes. */
 const LATE = [
   {
@@ -333,6 +349,18 @@ const LATE = [
     line: /no longer count\..*food feeds no more men\. Once its war with Lepcis Magna ends, it would stand at/,
     shot: undefined,
   })),
+  {
+    name: 'the longest warning, from a power held near war',
+    save: () => heldLong(laterOn(longest)),
+    line: new RegExp(`no longer count\\. Carthage has climbed.*${HELD_WORDS}`),
+    shot: 'held-near-war-longest',
+  },
+  {
+    name: 'guards that stop counting in ten days, from a power held near war',
+    save: () => heldLong(laterOn(ahead)),
+    line: new RegExp(`in 10 days, on .*and may declare\\. ${HELD_WORDS} A new band`),
+    shot: 'held-near-war-ahead',
+  },
   {
     name: 'guards that stop counting in ten days',
     save: () => laterOn(ahead),

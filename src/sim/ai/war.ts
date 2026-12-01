@@ -21,12 +21,14 @@ import {
   type State,
 } from './situation.ts';
 import {
+  BOLD_DAYS,
   COALITION_ODDS,
   HOARD_ODDS_SHARE,
   LEADER_SHARE,
   PEACE_WAR_ODDS,
   RIVAL_ODDS,
   NOTICE_DAYS,
+  NOTICE_SHARE,
   RIVAL_PRESSURE_ODDS,
   SATED_EXPONENT,
   STAY_HOME_CAP,
@@ -59,7 +61,8 @@ import {
  * only builds at home draws its neighbours as the years pass.
  * Against a minor the odds it needs grow with its cities over those the map gave it,
  * raised to SATED_EXPONENT, so a realm that has grown is slower to start a new war
- * on a minor.
+ * on a minor. Against the player, whatever it weighs, the odds and the rival pressure it
+ * needs fall by up to 1 - NOTICE_SHARE as its days on notice past NOTICE_DAYS reach BOLD_DAYS (`bold`).
  */
 export function warDeclaration(context: Context): Order[] {
   const reckoning = reckon(context);
@@ -104,6 +107,8 @@ export interface WarReadiness {
   readonly heldBy: readonly FactionId[];
   /** The share by which the other's staying in the cities the map gave it lowers the odds it needs (STAY_HOME_PER_YEAR), 0 when it does not. */
   readonly stayedHome: number;
+  /** The share by which its days on notice against the player lower the odds it needs (BOLD_DAYS), 0 against any other. */
+  readonly bold: number;
 }
 
 /**
@@ -138,6 +143,7 @@ export function warReadiness(
     readiness: Math.max(odds, pressure),
     hoard: reckoning.hoardShare(against),
     stayedHome: reckoning.stayedHome(against),
+    bold: reckoning.bold(against),
     front: front.city.id,
     pressed: pressure > odds,
     heldBy: reckoning.heldBy,
@@ -224,12 +230,18 @@ function reckon(context: Context) {
     (citiesOf.get(other)?.length ?? 0) <= homelandOf(context.world, other)
       ? Math.min(STAY_HOME_CAP, (state.day / 365) * STAY_HOME_PER_YEAR)
       : 0;
+  const noticeDays = state.factions[faction]?.noticeDays ?? 0;
+  const bold = (other: FactionId) =>
+    other === state.player
+      ? (1 - NOTICE_SHARE) * Math.min(1, Math.max(0, noticeDays - NOTICE_DAYS) / BOLD_DAYS)
+      : 0;
   const needed = (other: FactionId, km: number) =>
-    other === leader
+    (other === leader
       ? Math.min(odds, COALITION_ODDS)
       : rivals.has(other)
         ? Math.min(odds, RIVAL_ODDS) * (1 - hoardShare(other)) * (1 - stayedHome(other))
-        : odds * sated * (enemies.size === 0 ? 1 : 1 + km / WAR_DISTANCE_KM);
+        : odds * sated * (enemies.size === 0 ? 1 : 1 + km / WAR_DISTANCE_KM)) *
+    (1 - bold(other));
   const income = tradeIncome(state).get(faction) ?? 0;
   const tradeCost = (other: FactionId) =>
     Object.values(state.tradeRoutes)
@@ -284,7 +296,12 @@ function reckon(context: Context) {
     if ((citiesOf.get(rival)?.length ?? 0) > homelandOf(context.world, rival)) return undefined;
     if (truceBetween(state, faction, rival) || powersFighting(state, rival, faction).length > 0)
       return undefined;
-    return pressureFree / Math.max(1, strength.get(rival) ?? 0) / (1 - stayedHome(rival));
+    return (
+      pressureFree /
+      Math.max(1, strength.get(rival) ?? 0) /
+      (1 - stayedHome(rival)) /
+      (1 - bold(rival))
+    );
   };
 
   return {
@@ -296,6 +313,7 @@ function reckon(context: Context) {
     scoreOf,
     hoardShare,
     stayedHome,
+    bold,
     pressureOn,
     eligible,
     candidates: candidates.filter((candidate) => candidate.bound >= 1),

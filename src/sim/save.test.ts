@@ -217,6 +217,7 @@ describe('save and load', () => {
       stores: { gold: 0, food: 0, manpower: 0 },
       defeatedOn: null,
       noticeSince: null,
+      noticeDays: 0,
       advances: [],
       study: null,
     };

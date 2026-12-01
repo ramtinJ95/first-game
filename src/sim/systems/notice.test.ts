@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { decideOrders } from '../ai/decide.ts';
-import { NOTICE_DAYS, NOTICE_SHARE } from '../ai/thresholds.ts';
+import { BOLD_DAYS, NOTICE_DAYS, NOTICE_SHARE } from '../ai/thresholds.ts';
 import { warReadiness } from '../ai/war.ts';
 import { changeCityOwner } from '../cities.ts';
 import { fixtureWorld } from '../fixture.ts';
@@ -113,7 +113,7 @@ describe('a great power declares on the player only after it has stood on notice
 
   test('men who muster after the first day war may come still lower a notice the power holds', () => {
     let state = ready('pressure');
-    men(state, rome, 2550);
+    men(state, rome, 2600);
     for (let day = 0; day < NOTICE_DAYS; day++) state = tick(state, [], world).state;
     // Past its first day of war, the power holds its notice below the full strength it needs, so it may not declare.
     expect(state.factions[carthage]?.noticeSince).toBe(100);
@@ -141,4 +141,56 @@ describe('a great power declares on the player only after it has stood on notice
       expect.objectContaining({ kind: 'declareWar', faction: carthage }),
     );
   });
+});
+
+describe('a great power held near war on the player grows bolder', () => {
+  /** Carthage on day 100 with the fewest men, by hundreds, that stand it at 85% of what it needs against Rome. */
+  function held(): { state: GameState; held: number } {
+    for (let count = 100; ; count += 100) {
+      const state = ready('strength');
+      men(state, carthage, count);
+      if ((warReadiness(state, world, carthage, rome)?.readiness ?? 0) >= 0.85)
+        return { state, held: count };
+    }
+  }
+
+  test('a power that stands at 85% declares in the end, though a day off notice broke it', () => {
+    const { state: first, held: count } = held();
+    // The AI keeps what it reckoned of each record, so each change is made on a fresh copy.
+    let state = first;
+    const share = warReadiness(state, world, carthage, rome)?.readiness ?? 0;
+    expect(share).toBeGreaterThanOrEqual(NOTICE_SHARE);
+    expect(share).toBeLessThan(0.9);
+    standFor(state, NOTICE_DAYS + BOLD_DAYS / 2);
+    expect(declares(state)).toBe(false);
+    // A day off notice, as a band of guards gives, ends the notice but keeps the days it stood.
+    state = structuredClone(state);
+    men(state, carthage, 100);
+    standFor(state, 1);
+    expect(state.factions[carthage]?.noticeSince).toBeNull();
+    state = structuredClone(state);
+    men(state, carthage, count);
+    let days = 0;
+    while (!declares(state) && days < BOLD_DAYS) {
+      standFor(state, 1);
+      days++;
+    }
+    expect(declares(state)).toBe(true);
+    expect(warReadiness(state, world, carthage, rome)?.bold).toBeGreaterThan(0);
+    expect(days).toBeGreaterThan(NOTICE_DAYS);
+    expectConsistent(state);
+  });
+
+  for (const by of [carthage, 'macedon' as FactionId])
+    test(`a war ${by} wages on the player forgets the days Carthage stood near war`, () => {
+      const { state } = held();
+      standFor(state, NOTICE_DAYS + BOLD_DAYS);
+      expect(warReadiness(state, world, carthage, rome)?.bold).toBeCloseTo(1 - NOTICE_SHARE);
+      expect(
+        executeOrder(state, { kind: 'declareWar', faction: by, against: rome }, world),
+      ).toBeUndefined();
+      standFor(state, 1);
+      expect(state.factions[carthage]?.noticeDays).toBe(0);
+      expectConsistent(state);
+    });
 });

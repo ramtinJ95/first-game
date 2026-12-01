@@ -262,6 +262,7 @@ describe('engagement', () => {
       stores: STORES,
       defeatedOn: null,
       noticeSince: null,
+      noticeDays: 0,
       advances: [],
       study: null,
     };
@@ -272,6 +273,7 @@ describe('engagement', () => {
       stores: STORES,
       defeatedOn: null,
       noticeSince: null,
+      noticeDays: 0,
       advances: [],
       study: null,
     };

@@ -41,7 +41,9 @@ const { values, positionals } = parseArgs({
  * `answering-every` does. `fighting` answers as `answering` does and fights back once at war
  * (`fights` in `playCautiousRome`): its armies are no longer held at the warned city, so the AI's
  * moves meet an enemy army in the field and relieve a besieged city, and it offers peace in a war
- * it is losing.
+ * it is losing. `prepared` fights as `fighting` does and prepares at each warning as the
+ * eighteenth play-through's tester did (`prepares` in `playCautiousRome`): the dearest troops food
+ * and gold allow down to 2,000 gold, and what the food lines name.
  */
 const FIRST_ONLY = { forbid: [...Object.values(SECOND_LEVELS), ...GREAT_WORKS] };
 const NOTHING = { builds: () => [] };
@@ -62,6 +64,14 @@ const PLAYERS = {
   },
   'panel-answering-every': { peaceful: true, answer: true, guards: 'enough', builds: panelBuilds },
   fighting: { peaceful: true, answer: true, follows: true, guards: 'enough', fights: true },
+  prepared: {
+    peaceful: true,
+    answer: true,
+    follows: true,
+    guards: 'enough',
+    fights: true,
+    prepares: true,
+  },
   'first-ignoring': { peaceful: true, ...FIRST_ONLY },
   'first-answering': {
     peaceful: true,
@@ -142,7 +152,12 @@ interface Game {
    */
   stopsOld: number;
   warsAboveStopOld: number;
+  /** The longest run of days a great power at peace with Rome stood at HELD_SHARE or more of what it needs and did not declare. */
+  heldDays: number;
 }
+
+/** The share the eighteenth play-through's Macedon stood at, held off for two years. */
+const HELD_SHARE = 0.85;
 
 function romeNow(state: GameState) {
   const cities = Object.values(state.cities).filter((c) => c.owner === rome);
@@ -214,7 +229,9 @@ function play(player: Player, seed: number, years: number): Game {
     warsAboveStop: 0,
     stopsOld: 0,
     warsAboveStopOld: 0,
+    heldDays: 0,
   };
+  const heldSince = new Map<FactionId, number>();
   const toldOld = new Set<string>();
   const told = new Set<string>();
   const end = playCautiousRome(
@@ -264,6 +281,19 @@ function play(player: Player, seed: number, years: number): Game {
           game.citiesLost++;
           game.lossDays.push(day);
         }
+      for (const power of Object.values(after.factions)) {
+        if (power.kind !== 'greatPower' || power.id === rome) continue;
+        const declared = events.some(
+          (e) => e.kind === 'warDeclared' && e.by === power.id && e.against === rome,
+        );
+        const high = (warReadiness(after, world, power.id, rome)?.readiness ?? 0) >= HELD_SHARE;
+        const since = heldSince.get(power.id);
+        if (since !== undefined && (!high || declared)) {
+          if (!declared) game.heldDays = Math.max(game.heldDays, day - since);
+          heldSince.delete(power.id);
+        }
+        if (high && !declared && !heldSince.has(power.id)) heldSince.set(power.id, day);
+      }
       const now = romeNow(after);
       // The economy caps gold before the people grow, so the day's cap is the limit of the morning's people.
       const cap = limitsOf(before).get(rome as FactionId)?.gold ?? Infinity;
@@ -301,6 +331,7 @@ function play(player: Player, seed: number, years: number): Game {
     },
     { ...PLAYERS[player], climbs },
   );
+  for (const since of heldSince.values()) game.heldDays = Math.max(game.heldDays, end.day - since);
   game.fellOn = end.factions[rome]?.defeatedOn ?? null;
   return game;
 }
@@ -356,7 +387,7 @@ function print(games: readonly Game[]) {
       `By period: wars on Rome in years 1–5 ${sum((g) => early(g.warDays))}, in years 6–10 ${sum((g) => late(g.warDays))}; cities lost in years 1–5 ${sum((g) => early(g.lossDays))}, in years 6–10 ${sum((g) => late(g.lossDays))}.`,
     );
     console.log(
-      `Summary: | ${values.label} | ${player} | cities lost ${sum((g) => g.citiesLost)} (median ${median(mine.map((g) => g.citiesLost))}) | falls ${mine.filter((g) => g.fellOn !== null).length} | wars on Rome ${sum((g) => g.wars)} | warnings a game ${(sum((g) => g.warnings) / mine.length).toFixed(1)} | stops a game ${(sum((g) => g.stops) / mine.length).toFixed(1)} | wars above the last stop ${sum((g) => g.warsAboveStop ?? 0)} | by the rule before, beside it: stops a game ${(sum((g) => g.stopsOld ?? 0) / mine.length).toFixed(1)}, wars above the last stop ${sum((g) => g.warsAboveStopOld ?? 0)} | cities at end ${spread(mine.map((g) => g.years.at(-1)?.cities ?? 0))} | men at end ${spread(mine.map((g) => g.years.at(-1)?.men ?? 0))} | gold at end ${spread(mine.map((g) => g.years.at(-1)?.gold ?? 0))} |`,
+      `Summary: | ${values.label} | ${player} | cities lost ${sum((g) => g.citiesLost)} (median ${median(mine.map((g) => g.citiesLost))}) | falls ${mine.filter((g) => g.fellOn !== null).length} | games with a war ${mine.filter((g) => g.wars > 0).length} | wars on Rome ${sum((g) => g.wars)} | warnings a game ${(sum((g) => g.warnings) / mine.length).toFixed(1)} | stops a game ${(sum((g) => g.stops) / mine.length).toFixed(1)} | wars above the last stop ${sum((g) => g.warsAboveStop ?? 0)} | by the rule before, beside it: stops a game ${(sum((g) => g.stopsOld ?? 0) / mine.length).toFixed(1)}, wars above the last stop ${sum((g) => g.warsAboveStopOld ?? 0)} | longest held at ${HELD_SHARE * 100}% or more without a war ${Math.max(0, ...mine.map((g) => g.heldDays ?? 0))} days (median ${median(mine.map((g) => g.heldDays ?? 0))}) | cities at end ${spread(mine.map((g) => g.years.at(-1)?.cities ?? 0))} | men at end ${spread(mine.map((g) => g.years.at(-1)?.men ?? 0))} | gold at end ${spread(mine.map((g) => g.years.at(-1)?.gold ?? 0))} |`,
     );
   }
 }

@@ -223,6 +223,7 @@ describe('a day of siege', () => {
       league: null,
       defeatedOn: null,
       noticeSince: null,
+      noticeDays: 0,
       advances: [],
       study: null,
     };
@@ -432,6 +433,7 @@ describe('storming', () => {
       league: null,
       defeatedOn: null,
       noticeSince: null,
+      noticeDays: 0,
       advances: [],
       study: null,
     };

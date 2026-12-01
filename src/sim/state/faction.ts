@@ -39,6 +39,12 @@ export const FactionSchema = v.pipe(
      * declare war on the player, and has stood there since; null while it does not.
      */
     noticeSince: v.optional(v.nullable(DaySchema), null),
+    /**
+     * The days this great power has stood on notice against the player, in a row or not, since
+     * its last truce with the player or any great power's war on the player, which lower the odds
+     * it needs (BOLD_DAYS). Absent is none.
+     */
+    noticeDays: v.optional(v.pipe(v.number(), v.integer(), v.minValue(0)), 0),
     /** The advances the faction has studied, in the order it finished them. A save from before advances has none. */
     advances: v.optional(v.array(v.picklist(ADVANCE_KINDS)), []),
     /** The advance at study, or null. */

@@ -164,6 +164,7 @@ export function newGame(map: GameMap, { seed, player }: NewGameOptions): GameSta
       league: null,
       defeatedOn: null,
       noticeSince: null,
+      noticeDays: 0,
       advances: [],
       study: null,
     };
@@ -199,6 +200,7 @@ export function newGame(map: GameMap, { seed, player }: NewGameOptions): GameSta
         league: null,
         defeatedOn: null,
         noticeSince: null,
+        noticeDays: 0,
         advances: [],
         study: null,
       };

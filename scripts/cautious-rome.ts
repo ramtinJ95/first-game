@@ -17,6 +17,8 @@ import { areAtWar } from '../src/sim/wars.ts';
 import { distance } from '../src/sim/world/find-path.ts';
 import { buildWorld, type World } from '../src/sim/world/world.ts';
 import { menDesertIfRaised, threatNewsOfDay } from '../src/app/threat-news.ts';
+import { FOOD_CAP_KEY, foodCapNewsOfDay } from '../src/app/food-cap.ts';
+import { canalSite } from '../src/ui/recruit-forecast.ts';
 import { GUARD_GOLD, guardRefusal, hireGuards } from '../src/sim/guards.ts';
 import { warReadiness } from '../src/sim/ai/war.ts';
 import { THREAT_WARN } from '../src/app/threat-news.ts';
@@ -45,6 +47,8 @@ const MODES = ['land', 'sea'] as const;
 const IMPROVE_PAYBACK_DAYS = 3 * 365;
 const TRADE_FLOOR = 600;
 const GUARD_CHECK_DAYS = 45;
+/** The gold the `prepares` Rome keeps when it raises troops in answer to a warning. */
+const PREPARED_FLOOR = 2000;
 
 /** A city to hire at tomorrow: until no great power stands at THREAT_CLEAR there, or until it is full. */
 interface Threat {
@@ -98,6 +102,7 @@ export function playCautiousRome(
     follows = false,
     climbs = true,
     fights = false,
+    prepares = false,
     builds,
     drops = [],
     forbid = [],
@@ -125,6 +130,13 @@ export function playCautiousRome(
      * (`peaceWhenLosing`). False holds its armies through a war as before.
      */
     fights?: boolean;
+    /**
+     * Whether Rome prepares as the eighteenth play-through's tester did: at each warning it raises
+     * the dearest troop its food and gold allow, again and again down to PREPARED_FLOOR gold, beside
+     * the guards and the march to the named city, and on the day a line names what feeds more
+     * men (the food-cap line, or a warning whose troop would desert) it builds it when it can.
+     */
+    prepares?: boolean;
     /** Rome's building orders for the day, in place of the AI's. */
     builds?: (state: GameState) => Order[];
     /** Kinds of Rome's AI orders it does not give, such as `recruit` for a ruler who raises men only to answer a warning. */
@@ -142,6 +154,7 @@ export function playCautiousRome(
   let warnedAt: CityId | undefined;
   const named = new Set<CityId>();
   let threatened: Threat[] = [];
+  let feed: Order | undefined;
   let state: GameState = start ?? newGame(map, { seed, player: 'rome' });
   const ledger = new Map<TradeRouteId, { paid: number; received: number; deliveries: number }>();
   for (let day = 0; day < years * 365; day++) {
@@ -170,7 +183,7 @@ export function playCautiousRome(
     const enemies = fights ? enemiesOf(state) : [];
     const fighting = enemies.length > 0;
     const answers = (
-      answering ? answerOrders(state, answering.city, answering.raise, follows) : []
+      answering ? answerOrders(state, answering.city, answering.raise, follows, prepares) : []
     ).filter((order) => !fighting || !MOVES.has(order.kind));
     if (answering) answering.raise = false;
     // The reader plans its hires on the day as the answer and the trade before them leave it.
@@ -190,7 +203,8 @@ export function playCautiousRome(
                 )
               : [];
     threatened = [];
-    orders.unshift(...trade, ...hires, ...(builds?.(state) ?? []));
+    orders.unshift(...trade, ...hires, ...(builds?.(state) ?? []), ...(feed ? [feed] : []));
+    feed = undefined;
     if (answering && !fighting) {
       // Every army of Rome is held at the warned city, so no order of the AI moves one away.
       for (let i = orders.length - 1; i >= 0; i--) {
@@ -254,7 +268,18 @@ export function playCautiousRome(
       }
       if (!route || (route.owner !== rome && route.partner !== rome)) ledger.delete(id);
     }
-    for (const alert of threatNewsOfDay(state, next, world, told, undefined, true, climbs)) {
+    const news = threatNewsOfDay(state, next, world, told, undefined, true, climbs);
+    if (prepares) {
+      const line = foodCapNewsOfDay(state, next, world, told, news);
+      if (line.spent) told.add(FOOD_CAP_KEY);
+      const fix = canalSite(next, undefined);
+      if (
+        fix &&
+        [...line.alerts, ...news].some((alert) => alert.text.includes(BUILDINGS[fix.kind].name))
+      )
+        feed = { kind: 'build', faction: rome, city: fix.city.id, building: fix.kind };
+    }
+    for (const alert of news) {
       // The end of a war that held a power back advises nothing; a climb it brings stops the game itself.
       if (alert.kind === 'heldWarEnded') continue;
       // A warning that ran the game on names nothing new to do.
@@ -269,6 +294,7 @@ export function playCautiousRome(
           until: next.day + NOTICE_DAYS,
           raise:
             !follows ||
+            prepares ||
             (alert.kind === 'warThreat' && !/ in training muster (on|by) /.test(alert.text)),
         };
       if (warnedAt) {
@@ -421,13 +447,34 @@ function peaceWhenLosing(
  * troop it can afford at its capital, and for the notice's days it holds every army of its
  * own that is not in a battle or a siege at the city the warning names.
  */
-function answerOrders(state: GameState, city: CityId, raise: boolean, fed = false): Order[] {
+function answerOrders(
+  state: GameState,
+  city: CityId,
+  raise: boolean,
+  fed = false,
+  prepares = false,
+): Order[] {
   const orders: Order[] = [];
   const at = state.cities[city];
   if (!at || at.owner !== rome) return orders;
   const stores = state.factions[rome]?.stores;
   const capital = homeCapital(state, world, rome);
-  if (raise && stores && capital) {
+  if (raise && stores && capital && prepares) {
+    let { gold, manpower } = stores;
+    const dearest = troopsFor(rome).sort((a, b) => TROOPS[b].recruit.gold - TROOPS[a].recruit.gold);
+    for (let n = 1; ; n++) {
+      const troop = dearest.find(
+        (t) =>
+          gold - TROOPS[t].recruit.gold >= PREPARED_FLOOR &&
+          TROOPS[t].recruit.men <= manpower &&
+          !menDesertIfRaised(state, world, t, capital.id, n),
+      );
+      if (!troop) break;
+      gold -= TROOPS[troop].recruit.gold;
+      manpower -= TROOPS[troop].recruit.men;
+      orders.push({ kind: 'recruit', faction: rome, city: capital.id, troop });
+    }
+  } else if (raise && stores && capital) {
     const troop = troopsFor(rome)
       .sort((a, b) => TROOPS[a].recruit.gold - TROOPS[b].recruit.gold)
       .find(

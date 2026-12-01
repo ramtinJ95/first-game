@@ -42,6 +42,13 @@ export const NOTICE_SHARE = 0.8;
  */
 export const NOTICE_DAYS = 30;
 /**
+ * A great power held near war on the player grows bolder: the odds it needs fall with the days it
+ * has stood on notice since its last truce with the player or any war on the player, in a row or
+ * not, past its first NOTICE_DAYS, by 1 - NOTICE_SHARE once they reach this many. So a power the
+ * player's guards hold off at each warning declares in the end, with no more than its notice began at.
+ */
+export const BOLD_DAYS = 730;
+/**
  * A great power that holds at least this share of all cities, and more than any other,
  * leads. Its neighbours declare war on it with no more than COALITION_ODDS, so the
  * others turn on a power that runs away.

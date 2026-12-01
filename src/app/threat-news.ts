@@ -305,6 +305,7 @@ export function threatNewsOfDay(
     on: number;
     bare: number;
     stayedHome: number;
+    bold: number;
     stops: boolean;
     free: boolean;
   }[] = [];
@@ -466,7 +467,7 @@ export function threatNewsOfDay(
             : first.told === undefined
               ? `${first.name} could soon declare war on you: it has ${share(first.threat.readiness)} of the strength it needs ${first.threat.pressed ? weighed(after, first.threat) : near(after, first.threat)}, and may declare ${first.from}${holds}.${sailsText(after, world, first.power, first.threat)}`
               : `${first.name} still stands near war, as warned on ${dateText(first.told)}: ${share(first.threat.readiness)} ${first.threat.pressed ? weighed(after, first.threat) : near(after, first.threat)}, and it may declare ${first.from}${holds}.`
-        }${whatCounts(after, first.power, first.threat, after, first.by, 'corner', first.threat.pressed ? training(after, world).get(first.power) : undefined, treasuryAdvice(after, world, first.power, first.threat), world, held === '', foldedBand?.city === first.threat.front)}${held !== '' || first.threat.pressed ? held : stayedWords(first.threat)} See At peace in Wars.`
+        }${whatCounts(after, first.power, first.threat, after, first.by, 'corner', first.threat.pressed ? training(after, world).get(first.power) : undefined, treasuryAdvice(after, world, first.power, first.threat), world, held === '', foldedBand?.city === first.threat.front)}${held !== '' || first.threat.pressed ? held : stayedWords(after, first.power, first.threat)} See At peace in Wars.`
       : `${listed(warned.map((w) => w.name))} could soon declare war on you, with ${listed(warned.map((w) => share(w.threat.readiness)))} of the strength each needs. If they hold it, ${listed(warned.map((w) => `${w.name}${w.told === undefined ? '' : `, as warned on ${dateText(w.told)},`} may declare ${w.from}`))}.${heldOthers}${heldOthers === '' && stayedPoints(warned[0]?.threat) > 0 ? ` Each needs ${stayedPoints(warned[0]?.threat)}% less: you have not grown.` : ''} What lowers each is under At peace in Wars.`
     : ranOnText(
         after,
@@ -583,7 +584,9 @@ function bandsStopSoon(
   world: World,
   power: FactionId,
   remembered: Set<string>,
-): { city: CityId; men: number; on: number; bare: number; stayedHome: number } | undefined {
+):
+  | { city: CityId; men: number; on: number; bare: number; stayedHome: number; bold: number }
+  | undefined {
   const prefix = `${SOON}${power}:`;
   for (const key of [...remembered])
     if (key.startsWith(prefix) && Number(key.slice(key.lastIndexOf(':') + 1)) <= after.day)
@@ -614,6 +617,7 @@ function bandsStopSoon(
     on,
     bare,
     stayedHome: threat.stayedHome,
+    bold: threat.bold,
   };
 }
 
@@ -659,6 +663,7 @@ function aheadAlert(
     on: number;
     bare: number;
     stayedHome: number;
+    bold: number;
     stops: boolean;
     free: boolean;
   },
@@ -669,7 +674,7 @@ function aheadAlert(
     day: (state.day - 1) as Day,
     tone: 'bad',
     ...(ahead.stops ? { pause: { kind: 'warThreat' } as const } : {}),
-    text: `The ${whole(ahead.men)} guards at ${city?.name ?? ahead.city} stop counting against ${factionName(state, ahead.power)}'s war in ${daysText(ahead.on - state.day)}, on ${dateText(ahead.on)}: it would then stand at ${share(ahead.bare)}${ahead.free ? ' and may declare' : ''}.${stayedWords(ahead)} A new band counts ${GUARD_DETER_DAYS} days, for ${whole(guardGoldOf(state.player))} gold.`,
+    text: `The ${whole(ahead.men)} guards at ${city?.name ?? ahead.city} stop counting against ${factionName(state, ahead.power)}'s war in ${daysText(ahead.on - state.day)}, on ${dateText(ahead.on)}: it would then stand at ${share(ahead.bare)}${ahead.free ? ' and may declare' : ''}.${stayedWords(state, ahead.power, ahead)} A new band counts ${GUARD_DETER_DAYS} days, for ${whole(guardGoldOf(state.player))} gold.`,
     ...(city ? { focus: { at: city.position } } : {}),
   };
 }
@@ -705,7 +710,7 @@ function bandAlert(
     kind: 'guardsUncounted',
     day: (state.day - 1) as Day,
     tone: 'bad',
-    text: `The ${whole(band.men)} guards at ${city?.name ?? band.city} no longer count against ${factionName(state, band.power)}'s war: it stands at ${share(band.threat.readiness)} of the strength it needs, and may declare ${band.from}.${stayedWords(band.threat)} A new band counts ${GUARD_DETER_DAYS} days, for ${whole(guardGoldOf(state.player))} gold.`,
+    text: `The ${whole(band.men)} guards at ${city?.name ?? band.city} no longer count against ${factionName(state, band.power)}'s war: it stands at ${share(band.threat.readiness)} of the strength it needs, and may declare ${band.from}.${stayedWords(state, band.power, band.threat)} A new band counts ${GUARD_DETER_DAYS} days, for ${whole(guardGoldOf(state.player))} gold.`,
     ...(city ? { focus: { at: city.position } } : {}),
   };
 }
@@ -810,9 +815,26 @@ const stayedPoints = (threat: Pick<Threat, 'stayedHome'> | undefined) =>
 /** How the share staying home takes off grows, in the words of the At peace note and the Guide. */
 export const STAYING_TEXT = `${Number((STAY_HOME_PER_YEAR * 100).toFixed(1))}% for each year of the game, to at most ${Number((STAY_HOME_CAP * 100).toFixed(1))}%`;
 
-/** A line's few words for what staying home takes off, or nothing; the At peace notes say it in full. */
-const stayedWords = (threat: Pick<Threat, 'stayedHome'> | undefined) =>
-  stayedPoints(threat) > 0 ? ` It needs ${stayedPoints(threat)}% less: you have not grown.` : '';
+/**
+ * A line's few words for what staying home and the power's days near war take off, or nothing;
+ * the At peace notes say staying home in full.
+ */
+function stayedWords(
+  state: State,
+  power: FactionId,
+  threat: Pick<Threat, 'stayedHome' | 'bold'> | undefined,
+): string {
+  const bold = threat?.bold ?? 0;
+  const off = Math.round((1 - (1 - (threat?.stayedHome ?? 0)) * (1 - bold)) * 100);
+  if (off <= 0) return '';
+  const why = [
+    ...(stayedPoints(threat) > 0 ? ['you have not grown'] : []),
+    ...(bold > 0
+      ? [`it has stood near war ${whole(state.factions[power]?.noticeDays ?? 0)} days`]
+      : []),
+  ];
+  return ` It needs ${off}% less: ${why.join(', and ')}.`;
+}
 
 /** What the power weighs, in the corner's fewest words. */
 const near = (state: State, threat: Threat) =>
