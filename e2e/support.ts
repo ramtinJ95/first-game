@@ -727,8 +727,8 @@ export function carthageDeclaresWar(): GameState {
 }
 
 /**
- * `carthageNearsWar` with Carthage at 100 men and Macedon at 30,000, every other great power
- * bound by a truce with Rome: Macedon stands near war weighing Capua, and its own ports sail to
+ * `carthageNearsWar` with Carthage at 100 men and Macedon at 30,000 at peace with every minor,
+ * every other great power bound by a truce with Rome: Macedon stands near war weighing Capua, and its own ports sail to
  * Rome's other cities, as round eighteen's Macedon weighed Ariminum and sailed to Roma.
  */
 export function macedonNearsWar(): GameState {
@@ -739,9 +739,15 @@ export function macedonNearsWar(): GameState {
   if (!punic || !macedonians) throw new Error('no Carthaginian or Macedonian army');
   punic.men = 100;
   macedonians.men = 30_000;
-  for (const power of Object.values(state.factions))
+  for (const power of Object.values(state.factions)) {
     if (power.kind === 'greatPower' && power.id !== rome && power.id !== macedon)
       state.truces[warKey(power.id, rome)] = { since: state.day, endsOn: (state.day + 365) as Day };
+    if (power.kind === 'minor')
+      state.truces[warKey(macedon, power.id)] = {
+        since: state.day,
+        endsOn: (state.day + 365) as Day,
+      };
+  }
   return state;
 }
 

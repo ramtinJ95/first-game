@@ -2277,4 +2277,47 @@ describe('a climb within a band a stop of its notice showed', () => {
     );
     expect(climb?.pause).toEqual({ kind: 'warThreat' });
   });
+
+  test('a reminder that comes with a climb into a higher band stops the game', () => {
+    const told = new Set<string>();
+    const at = (men: number, day: number) => {
+      const state = game(men, 'empty', day);
+      const punic = state.factions[carthage];
+      if (!punic) throw new Error('no Carthage');
+      punic.noticeSince = 91 as Day;
+      return threatNewsOfDay(state, state, world, told);
+    };
+    expect(at(6500, 97)[0]?.pause).toEqual({ kind: 'warThreat' });
+    const [reminder] = at(8000, 181);
+    expect(reminder?.text).toMatch(
+      /^Carthage still stands near war, as warned on Year 1, day 97: 100%/,
+    );
+    expect(reminder?.pause).toEqual({ kind: 'warThreat' });
+  });
+
+  test("a line of two powers stops when one power's reminder would run on and the other's notice has not stopped", () => {
+    const state = game(5300, 'full', 184);
+    spearmenOf(state, macedon).men = 30_000;
+    notice(state, world);
+    const punic = state.factions[carthage];
+    const macedonians = state.factions[macedon];
+    if (!punic || !macedonians) throw new Error('no Carthage or Macedon');
+    punic.noticeSince = 60 as Day;
+    macedonians.noticeSince = 178 as Day;
+    const c = shareOf(state);
+    const m = Math.round(
+      Math.min(1, warReadiness(state, world, macedon, rome)?.readiness ?? 0) * 100,
+    );
+    const front = warReadiness(state, world, macedon, rome)?.front;
+    const told = new Set([
+      'threat:carthage:100',
+      `threat-stop:carthage:100:${c}:roma:${c}:90`,
+      `threat-band:carthage:60:${Math.floor(c / THREAT_BAND)}:100`,
+      `threat-stop:macedon:100:${m}:${front}`,
+    ]);
+    const [line] = threatNewsOfDay(state, state, world, told);
+    expect(line?.text).toMatch(/^Carthage and Macedon could soon declare war on you/);
+    expect(line?.pause).toEqual({ kind: 'warThreat' });
+    expect([...told]).toContainEqual(expect.stringMatching(/^threat-band:macedon:178:/));
+  });
 });

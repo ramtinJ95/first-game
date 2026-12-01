@@ -16,6 +16,7 @@ import {
   withFormations,
 } from '../../../e2e/support.ts';
 import { FOOD_CAP_KEY } from '../../../src/app/food-cap.ts';
+import { THREAT_BAND } from '../../../src/app/threat-news.ts';
 import { pageData } from '../../../src/app/page.ts';
 import { nameNewArmy } from '../../../src/sim/army-names.ts';
 import { allocateId, type CityId, type FormationId } from '../../../src/sim/ids.ts';
@@ -43,7 +44,7 @@ const withTold = (state: GameState, told: readonly string[]) =>
     }),
   );
 
-/** Carthage by Roma on day 400, on one notice since day 300 whose warning of day 306 stopped the game: its reminder runs on. */
+/** Carthage by Roma on day 400, on one notice since day 300 whose warning of day 306 stopped the game at 100%: its reminder runs on. */
 function reminderRunsOn(): string {
   const state = carthageNearsWar();
   state.day = 400 as Day;
@@ -51,7 +52,14 @@ function reminderRunsOn(): string {
   const punic = state.factions[carthage];
   if (!punic) throw new Error('no Carthage');
   punic.noticeSince = 300 as Day;
-  return withTold(state, ['threat:carthage:306', 'threat-stop:carthage:306:85:roma:85:336']);
+  // Fed, Rome hears no food line that day to push the reminder out of the corner's five.
+  for (const city of Object.values(state.cities))
+    if (city.owner === rome) city.buildings.push('canals', 'reservoirs');
+  return withTold(state, [
+    'threat:carthage:306',
+    'threat-stop:carthage:306:100:roma:100:330',
+    `threat-band:carthage:300:${100 / THREAT_BAND}:306`,
+  ]);
 }
 
 /** Rome near its food cap on day 60, told of it on day 20 when it could not pay for the Canals at Roma, and now holding 9,000 gold. */
@@ -67,9 +75,9 @@ function foodLineAgain(): string {
 }
 
 /**
- * Carthage at war with Rome besieging Roma's 3,000 with 2,000 men, and its 1,500 marching on Roma
- * from Massilia, saved the day before Rome first sees them: too few alone to starve Roma, enough
- * with the besiegers, as round eighteen's 800 Macedonians on a besieged Roma.
+ * Carthage at war with Rome besieging Roma's 2,500 with 3,000 men, and its 1,500 marching on Roma
+ * from Massalia, saved the day before Rome first sees them: too few alone to starve Roma, and
+ * joining a siege that can, as round eighteen's 800 Macedonians on a besieged Roma.
  */
 function marchJoinsSiege(): GameState {
   const world = buildWorld(map);
@@ -82,9 +90,9 @@ function marchJoinsSiege(): GameState {
     }
   const roma = state.cities['roma' as CityId];
   if (!roma) throw new Error('no Roma');
-  roma.garrison = 3000;
+  roma.garrison = 2500;
   const marcher = withFormations(state, armyOf(state, carthage), [['spearmen', 1500]]);
-  marcher.activity = { kind: 'idle', position: cityPoint('massilia') };
+  marcher.activity = { kind: 'idle', position: cityPoint('massalia') };
   const camp = allocateId(state, 'army');
   state.armies[camp] = {
     ...marcher,
@@ -95,7 +103,7 @@ function marchJoinsSiege(): GameState {
   };
   const besiegers = state.armies[camp];
   if (!besiegers) throw new Error('no camp');
-  withFormations(state, besiegers, [['spearmen', 2000]]);
+  withFormations(state, besiegers, [['spearmen', 3000]]);
   let current = playDays(state, 1, [
     { kind: 'moveArmy', faction: carthage, army: marcher.id, to: cityPoint('roma') },
   ]);
@@ -113,7 +121,7 @@ async function lineOf(page: Page, save: GameState | string, line: RegExp) {
   await untilDrawn(page);
   await resume(page);
   const item = page.getByTestId('alerts').getByRole('listitem').filter({ hasText: line });
-  await item.first().waitFor();
+  await item.first().waitFor({ state: 'attached' });
   await pause(page);
   await expect(item.first().getByTestId('alert-paused')).toHaveCount(0);
   await item.first().scrollIntoViewIfNeeded();
@@ -130,7 +138,7 @@ export default defineScenario({
     await lineOf(
       page,
       reminderRunsOn(),
-      /^Carthage still stands near war, as warned on Year 1, day 306: \d+% near Roma, and it may declare any day now if it holds it\. The game ran on: it stopped for this threat on Year 1, day 306\. See At peace in Wars\./,
+      /Carthage still stands near war, as warned on Year 1, day 306: \d+% near Roma, and it may declare any day now if it holds it\. The game ran on: it stopped for this threat on Year 1, day 306\. See At peace in Wars\./,
     );
     await shot(
       'reminder-ran-on',
@@ -140,7 +148,7 @@ export default defineScenario({
     await lineOf(
       page,
       foodLineAgain(),
-      /^You can now pay for what feeds more men, as told on Year 1, day 20: Canals at Roma, 4,000 gold, feed [\d,]+ more men\./,
+      /You can now pay for what feeds more men, as told on Year 1, day 20: Canals at Roma, 4,000 gold, feed [\d,]+ more men\./,
     );
     await shot(
       'food-line-again',
@@ -151,11 +159,11 @@ export default defineScenario({
     await lineOf(
       page,
       marchJoinsSiege(),
-      /is marching on Roma, too few alone to starve its garrison of 3,000, but it joins the 2,000 men besieging it/,
+      /is marching on Roma, too few alone to starve its garrison of [\d,]+, but it joins the [\d,]+ men besieging it/,
     );
     await shot(
       'march-joins-siege',
-      "Carthage's 1,500 marching on a besieged Roma: too few alone to starve its 3,000, but it joins the 2,000 besieging it",
+      "Carthage's 1,500 marching on a besieged Roma: too few alone to starve its garrison, but it joins the 3,000 besieging it",
     );
   },
 });

@@ -368,9 +368,7 @@ export function threatNewsOfDay(
     if (ranOn) coverStop(remembered, power.id, points(threat.readiness));
     // Once its notice has stopped the game, its reminders and its climbs within the band a stop showed run the game on.
     const quietly =
-      !ranOn &&
-      quiet !== undefined &&
-      (climb ? bandOf(points(threat.readiness)) <= quiet.band : reminder)
+      !ranOn && quiet !== undefined && bandOf(points(threat.readiness)) <= quiet.band
         ? quiet
         : undefined;
     forget(remembered, power.id);
@@ -401,6 +399,10 @@ export function threatNewsOfDay(
               ),
     });
   }
+  // A line of several powers runs on for its notices' stops only when it would for each power, so it stops as before for any other.
+  if (warned.some((w) => w.quietly === undefined))
+    for (const w of warned)
+      if (w.quietly) Object.assign(w, { quietly: undefined, spared: undefined });
   const [first, ...others] = warned;
   const bandLines = (skip: FactionId | undefined) => [
     ...ahead.map((a) => aheadAlert(after, a)),
