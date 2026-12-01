@@ -42,6 +42,13 @@ export function ownCityInDangerTomorrow(): GameState {
   return state;
 }
 
+/** A siege of Capua that begins tomorrow on walls already down, with months of food behind them. */
+export function ownWallsDownTomorrow(): GameState {
+  const state = ownSiegeTomorrow();
+  required(state.cities['capua' as CityId]).walls = 0;
+  return state;
+}
+
 export function smallSallyTomorrow(): GameState {
   const state = startGame();
   battleAt(state, 'mediolanum');

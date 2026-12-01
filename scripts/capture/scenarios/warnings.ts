@@ -13,6 +13,7 @@ import {
   loadWarnings,
   ownCityInDangerTomorrow,
   ownSiegeTomorrow,
+  ownWallsDownTomorrow,
   showOwnCity,
   slowFoodDeficit,
   smallSallyTomorrow,
@@ -84,6 +85,12 @@ export default defineScenario({
         ownCityInDangerTomorrow,
         /Capua is in danger: 7 days of food/,
         'Seven days of food left: a second pause says to relieve, sally or seek peace',
+      ],
+      [
+        'own-walls-down',
+        ownWallsDownTomorrow,
+        /Capua is in danger: the walls are down/,
+        'A siege on bare walls warns of a storm, not a surrender: the garrison gives up only once its food is gone',
       ],
     ] as const) {
       await loadWarnings(page, make());
