@@ -6,6 +6,7 @@ import { removeRecord } from '../records.ts';
 import { bonusOf } from '../signatures.ts';
 import { nextRandom } from '../rng.ts';
 import type { Army, Stance } from '../state/army.ts';
+import type { DeepReadonly } from '../deep-readonly.ts';
 import type { Battle } from '../state/battle.ts';
 import type { Formation } from '../state/formation.ts';
 import type { GameState } from '../state/game-state.ts';
@@ -341,27 +342,55 @@ interface Fighter {
 export const GARRISON_TROOP: Troop = 'spearmen';
 
 /**
- * The garrison of each city of a side's owners that one of its armies fights at, within
- * SIEGE_DISTANCE: it strikes from the walls beside the army as GARRISON_TROOP, under the
- * army's stance and general, and takes no losses, since the walls take the blows aimed at
- * it. A siege wears it down, not a battle.
+ * The garrison of each city of the armies' owners that one of them fights at, within
+ * SIEGE_DISTANCE, with the first such army: it strikes from the walls beside that army as
+ * GARRISON_TROOP, under the army's stance and general, and takes no losses, since the walls
+ * take the blows aimed at it. A siege wears it down, not a battle.
  */
-function garrisonsBeside(state: GameState, fighters: readonly Fighter[]): Fighter[] {
-  const beside = new Map<string, Fighter>();
-  for (const { army, formation } of fighters) {
+export function wallsBeside<A extends DeepReadonly<Army>>(
+  state: DeepReadonly<GameState>,
+  armies: readonly A[],
+): { army: A; men: number }[] {
+  const beside = new Map<string, { army: A; men: number }>();
+  for (const army of armies) {
     if (army.activity.kind !== 'inBattle') continue;
     const at = army.activity.position;
     for (const city of sortedValues(state.cities)) {
       if (beside.has(city.id) || city.owner !== army.owner || city.garrison <= 0) continue;
       if (distance(city.position, at) > SIEGE_DISTANCE) continue;
-      const men = Math.floor(city.garrison);
-      beside.set(city.id, {
-        army,
-        formation: { id: formation.id, army: army.id, troop: GARRISON_TROOP, men, morale: 1 },
-      });
+      beside.set(city.id, { army, men: Math.floor(city.garrison) });
     }
   }
   return [...beside.values()];
+}
+
+/** What the garrisons beside the armies weigh in a battle, in the AI's strength: men times the mean of attack and defence, raised by the general. */
+export function wallStrength(
+  state: DeepReadonly<GameState>,
+  armies: readonly DeepReadonly<Army>[],
+): number {
+  const troop = TROOPS[GARRISON_TROOP];
+  return wallsBeside(state, armies).reduce(
+    (sum, { army, men }) =>
+      sum + men * Math.sqrt(troop.attack * troop.defence) * generalFactor(army),
+    0,
+  );
+}
+
+/** The garrisons beside the fighters, each as a formation of the army it stands beside. */
+function garrisonsBeside(state: GameState, fighters: readonly Fighter[]): Fighter[] {
+  const first = new Map<Army, Formation>();
+  for (const { army, formation } of fighters) if (!first.has(army)) first.set(army, formation);
+  return wallsBeside(state, [...first.keys()]).map(({ army, men }) => ({
+    army,
+    formation: {
+      id: first.get(army)?.id ?? (army.formations[0] as Formation['id']),
+      army: army.id,
+      troop: GARRISON_TROOP,
+      men,
+      morale: 1,
+    },
+  }));
 }
 
 /** Both sides strike at once: every loss is worked out before any is taken. */
@@ -703,7 +732,7 @@ function isFighting(formation: Formation): boolean {
   return formation.men > 0 && formation.morale > 0;
 }
 
-function generalFactor(army: Army): number {
+function generalFactor(army: DeepReadonly<Army>): number {
   return 1 + GENERAL_EFFECT * army.generalSkill;
 }
 
@@ -715,7 +744,7 @@ function sumMen(fighters: Fighter[]): number {
   return fighters.reduce((sum, { formation }) => sum + formation.men, 0);
 }
 
-function sortedValues<V extends { id: string }>(records: Record<string, V>): V[] {
+function sortedValues<V extends { id: string }>(records: Readonly<Record<string, V>>): V[] {
   return Object.values(records).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 

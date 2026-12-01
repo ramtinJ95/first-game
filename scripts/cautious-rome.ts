@@ -161,6 +161,8 @@ export function playCautiousRome(
   const told = new Set<string>();
   let answering: { city: CityId; until: number; raise: boolean } | undefined;
   let warnedAt: CityId | undefined;
+  /** The city of Rome's the last warning or declaration named. */
+  let front: CityId | undefined;
   const named = new Set<CityId>();
   let threatened: Threat[] = [];
   let feed: Order | undefined;
@@ -193,8 +195,14 @@ export function playCautiousRome(
     if (answering && state.day >= answering.until) answering = undefined;
     const enemies = fights ? enemiesOf(state) : [];
     const fighting = enemies.length > 0;
+    // The heed lasts the notice's days, and on while the power stays at war or on notice.
     for (const [power, until] of sailing)
-      if (state.day >= until && !areAtWar(state, power, rome)) sailing.delete(power);
+      if (
+        state.day >= until &&
+        !areAtWar(state, power, rome) &&
+        (warReadiness(state, world, power, rome)?.readiness ?? 0) < NOTICE_SHARE
+      )
+        sailing.delete(power);
     const kept = keptAtCapital(state, [...sailing.keys()]);
     const answers = [
       ...(answering
@@ -319,6 +327,7 @@ export function playCautiousRome(
             prepares ||
             (alert.kind === 'warThreat' && !/ in training muster (on|by) /.test(alert.text)),
         };
+      front = warnedAt ?? front;
       if (warnedAt) {
         named.delete(warnedAt);
         named.add(warnedAt);
@@ -329,11 +338,15 @@ export function playCautiousRome(
     for (const event of events) {
       if (event.kind !== 'warDeclared' || event.against !== rome) continue;
       if (next.factions[event.by]?.kind !== 'greatPower') continue;
-      if (
-        prepares &&
-        declarationNews(state, next, world, event.by).text.includes(' can also sail: ')
-      )
+      const declared = declarationNews(state, next, world, event.by);
+      if (prepares && declared.text.includes(' can also sail: '))
         sailing.set(event.by, next.day + NOTICE_DAYS);
+      const at = declared.at;
+      front =
+        Object.values(next.cities).find(
+          (city) =>
+            at && city.owner === rome && city.position.x === at.x && city.position.y === at.y,
+        )?.id ?? front;
       const reach = inReach(next, event.by);
       if (guards === 'war' && reach[0]) threatened.push({ city: reach[0], until: 'three' });
       if (guards === 'warned') for (const city of reach) threatened.push({ city, until: 'full' });
@@ -345,7 +358,7 @@ export function playCautiousRome(
       events,
       accepted,
       answered: accepted.filter((order) => given.has(order)),
-      front: warnedAt,
+      front,
     });
     state = next;
     if (state.factions[rome]?.defeatedOn !== null) break;
