@@ -38,6 +38,8 @@ export interface Router {
   marches(from: MapPoint, to: MapPoint): boolean;
   /** The port the embark order would sail from, for an army at this point. */
   portAt(from: MapPoint): CityView | undefined;
+  /** Whether a port of the faction's own sails to the city's landing, as a route by sea would. */
+  sails(target: CityView): boolean;
 }
 
 export function createRouter(state: State, world: World, faction: FactionId): Router {
@@ -69,6 +71,16 @@ export function createRouter(state: State, world: World, faction: FactionId): Ro
     }
     landings.set(target.id, best);
     return best;
+  }
+
+  /** Whether ships from the port reach the landing, another port, across one sea. */
+  function crosses(port: CityView, landing: CityView): boolean {
+    return port.id !== landing.id && connected(world.mesh, harbour(port), harbour(landing), 'sea');
+  }
+
+  function sails(target: CityView): boolean {
+    const landing = landingFor(target);
+    return landing !== undefined && ownPorts.some((port) => crosses(port, landing));
   }
 
   function portAt(from: MapPoint): CityView | undefined {
@@ -138,7 +150,7 @@ export function createRouter(state: State, world: World, faction: FactionId): Ro
     const landAt = harbour(landing);
     const ashore = distance(landAt, target.position);
     const here = portAt(from);
-    if (here && here.id !== landing.id && connected(world.mesh, harbour(here), landAt, 'sea')) {
+    if (here && crosses(here, landing)) {
       const voyage = distance(harbour(here), landAt) * SEA_KM_FACTOR;
       found.push({
         bound: voyage + ashore,
@@ -148,9 +160,9 @@ export function createRouter(state: State, world: World, faction: FactionId): Ro
       return found;
     }
     for (const port of ownPorts) {
-      if (port.id === landing.id || distance(from, port.position) > MAX_MARCH_KM) continue;
+      if (distance(from, port.position) > MAX_MARCH_KM) continue;
       if (!byLand(world, from, port.position)) continue;
-      if (!connected(world.mesh, harbour(port), landAt, 'sea')) continue;
+      if (!crosses(port, landing)) continue;
       const voyage = distance(harbour(port), landAt) * SEA_KM_FACTOR;
       found.push({
         bound: distance(from, port.position) + voyage + ashore,
@@ -185,5 +197,5 @@ export function createRouter(state: State, world: World, faction: FactionId): Ro
     );
   }
 
-  return { routeTo, reaches, marches, portAt };
+  return { routeTo, reaches, marches, portAt, sails };
 }

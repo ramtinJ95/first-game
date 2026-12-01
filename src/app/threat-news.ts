@@ -8,7 +8,14 @@ import type { GameState } from '../sim/state/game-state.ts';
 import { truceBetween } from '../sim/peace/truce.ts';
 import { areAtWar, powersFighting } from '../sim/wars.ts';
 import { warKey } from '../sim/state/war.ts';
-import { canFight, positionOf, standsWithin, strengthOf } from '../sim/ai/situation.ts';
+import { createRouter } from '../sim/ai/routes.ts';
+import {
+  canFight,
+  homeCapital,
+  positionOf,
+  standsWithin,
+  strengthOf,
+} from '../sim/ai/situation.ts';
 import { distance } from '../sim/world/find-path.ts';
 import { foodPerManOf, menOf } from '../sim/systems/economy.ts';
 import type { Army } from '../sim/state/army.ts';
@@ -75,13 +82,15 @@ interface Stop {
   readonly front: string;
   readonly covered: number;
   readonly named: number | undefined;
+  /** Kept by a line that ran the game on, as a stop would keep it, and not by a stop. */
+  readonly quiet: boolean;
 }
 
 function stopOf(remembered: ReadonlySet<string>, faction: string): Stop | undefined {
   const prefix = `${STOP}${faction}:`;
   for (const key of remembered) {
     if (!key.startsWith(prefix)) continue;
-    const [day = '', share = '', front = '', covered = share, named] = key
+    const [day = '', share = '', front = '', covered = share, named, quiet] = key
       .slice(prefix.length)
       .split(':');
     return {
@@ -90,13 +99,18 @@ function stopOf(remembered: ReadonlySet<string>, faction: string): Stop | undefi
       front,
       covered: Number(covered),
       named: named === undefined ? undefined : Number(named),
+      quiet: quiet === 'q',
     };
   }
   return undefined;
 }
 
 const stopKey = (faction: string, stop: Stop) =>
-  `${STOP}${faction}:${stop.day}:${stop.share}:${stop.front}:${stop.covered}${stop.named === undefined ? '' : `:${stop.named}`}`;
+  `${STOP}${faction}:${stop.day}:${stop.share}:${stop.front}:${stop.covered}${stop.named === undefined ? '' : `:${stop.named}${stop.quiet ? ':q' : ''}`}`;
+
+/** The share and day of the stop as a line names it: a stop's, or a line's that ran the game on. */
+const lastText = (stop: Stop) =>
+  `${stop.share}% ${stop.quiet ? 'when last told' : 'at its last stop'} on ${dateText(stop.day)}`;
 
 function forgetStop(remembered: Set<string>, faction: string) {
   for (const prefix of [`${STOP}${faction}:`, `${HELD}${faction}:`])
@@ -156,6 +170,57 @@ function coverStop(remembered: Set<string>, faction: string, share: number) {
 
 /** The share a warning shows, in whole points of at most 100. */
 const points = (readiness: number) => Math.round(Math.min(1, readiness) * 100);
+
+/**
+ * Once a notice has stopped the game, a climb stops it again only into a band of this many points
+ * above the highest a stop of that notice showed, so 90% and 100% stop the game after a stop at 85%.
+ */
+export const THREAT_BAND = 10;
+
+const bandOf = (shown: number) => Math.floor(shown / THREAT_BAND);
+
+const BAND = 'threat-band:';
+
+/**
+ * A notice that has stopped the game, kept as `threat-band:<power>:<notice>:<band>:<day>`: the
+ * highest band a stop of it showed, and the day of its last stop. While it stands, the notice's
+ * reminders, its climbs within that band and the line before its guards lapse run the game on.
+ */
+interface Stopped {
+  readonly band: number;
+  readonly day: number;
+}
+
+function stoppedOf(
+  remembered: ReadonlySet<string>,
+  faction: string,
+  since: number,
+): Stopped | undefined {
+  const prefix = `${BAND}${faction}:${since}:`;
+  for (const key of remembered) {
+    if (!key.startsWith(prefix)) continue;
+    const [band = '', day = ''] = key.slice(prefix.length).split(':');
+    return { band: Number(band), day: Number(day) };
+  }
+  return undefined;
+}
+
+function forgetStopped(remembered: Set<string>, faction: string) {
+  const prefix = `${BAND}${faction}:`;
+  for (const key of remembered) if (key.startsWith(prefix)) remembered.delete(key);
+}
+
+function keepStopped(
+  remembered: Set<string>,
+  faction: string,
+  since: number,
+  shown: number,
+  day: number,
+) {
+  const band = Math.max(stoppedOf(remembered, faction, since)?.band ?? 0, bandOf(shown));
+  forgetStopped(remembered, faction);
+  remembered.add(`${BAND}${faction}:${since}:${band}:${day}`);
+}
 
 const frontOf = (threat: Threat) => (threat.pressed ? 'field' : threat.front);
 
@@ -227,6 +292,10 @@ export function threatNewsOfDay(
     climb: Stop | undefined;
     /** The first day the power may declare on its notice. */
     named: number;
+    /** The first day of its notice. */
+    since: number;
+    /** For a line that runs on because a stop of its notice told it, that notice's stop. */
+    quietly: Stopped | undefined;
   }[] = [];
   const bands: { power: FactionId; city: CityId; men: number; threat: Threat; from: string }[] = [];
   const ahead: {
@@ -237,6 +306,7 @@ export function threatNewsOfDay(
     bare: number;
     stayedHome: number;
     stops: boolean;
+    free: boolean;
   }[] = [];
   const freed: { power: FactionId; enemies: readonly FactionId[]; threat: Threat; from: string }[] =
     [];
@@ -245,6 +315,7 @@ export function threatNewsOfDay(
     if (areAtWar(after, power.id, player) || truceBetween(after, power.id, player)) {
       forget(remembered, power.id);
       forgetStop(remembered, power.id);
+      forgetStopped(remembered, power.id);
       forgetGuardStop(remembered, power.id);
       continue;
     }
@@ -253,14 +324,16 @@ export function threatNewsOfDay(
     const lapsed = bandsStoppedCounting(before, after, world, power.id);
     if (lapsed)
       bands.push({ power: power.id, ...lapsed, from: mayDeclare(before, power.noticeSince) });
+    const quiet = stoppedOf(remembered, power.id, power.noticeSince);
     const soon = bandsStopSoon(after, world, power.id, remembered);
     if (soon) {
-      const stops = aheadStops(remembered, power.id, soon, power.noticeSince, before.day);
+      const free = soon.bare >= NOTICE_SHARE && power.noticeSince + NOTICE_DAYS <= soon.on;
+      const stops = free && !quiet && aheadStops(remembered, power.id, soon.bare, before.day);
       if (stops && stopping) {
         forgetGuardStop(remembered, power.id);
         remembered.add(`${GUARD_STOP}${power.id}:${before.day}:${points(soon.bare)}`);
       }
-      ahead.push({ power: power.id, ...soon, stops });
+      ahead.push({ power: power.id, ...soon, stops, free });
     }
     const ended = warsEnded(before, after, world, power.id);
     if (ended)
@@ -293,6 +366,11 @@ export function threatNewsOfDay(
     const climb = !due && climbing(threat) ? stop : undefined;
     const ranOn = climb !== undefined && runsOn(threat);
     if (ranOn) coverStop(remembered, power.id, points(threat.readiness));
+    // Once its notice has stopped the game, its reminders and its climbs within the band a stop showed run the game on.
+    const quietly =
+      !ranOn && quiet !== undefined && bandOf(points(threat.readiness)) <= quiet.band
+        ? quiet
+        : undefined;
     forget(remembered, power.id);
     remembered.add(`${prefixOf(power.id)}${before.day}`);
     warned.push({
@@ -304,19 +382,27 @@ export function threatNewsOfDay(
       told: reminder ? last : undefined,
       climb,
       named: power.noticeSince + NOTICE_DAYS,
-      // A reminder says war may now come any day, so it stops the game as its warning did.
+      since: power.noticeSince,
+      quietly,
+      // A reminder says war may now come any day, so it stops the game unless a stop of its notice told it.
       spared: ranOn
         ? climb
-        : reminder
-          ? undefined
-          : sparedBy(
-              remembered,
-              power.id,
-              threat,
-              Math.max(before.day, power.noticeSince + NOTICE_DAYS) + THREAT_REMIND_DAYS,
-            ),
+        : quietly
+          ? stop
+          : reminder
+            ? undefined
+            : sparedBy(
+                remembered,
+                power.id,
+                threat,
+                Math.max(before.day, power.noticeSince + NOTICE_DAYS) + THREAT_REMIND_DAYS,
+              ),
     });
   }
+  // A line of several powers runs on for its notices' stops only when it would for each power, so it stops as before for any other.
+  if (warned.some((w) => w.quietly === undefined))
+    for (const w of warned)
+      if (w.quietly) Object.assign(w, { quietly: undefined, spared: undefined });
   const [first, ...others] = warned;
   const bandLines = (skip: FactionId | undefined) => [
     ...ahead.map((a) => aheadAlert(after, a)),
@@ -327,8 +413,10 @@ export function threatNewsOfDay(
   // One line tells the day's powers, so it stops for all of them or for none.
   const stops = warned.some((w) => w.spared === undefined);
   // A stop the Game menu turned off is no stop the player answered, so it spares nothing later.
-  if (stops && stopping)
+  // A line that runs on because its notice stopped the game keeps its stop as the stop it was before, so later lines read as they did.
+  if (stopping)
     for (const w of warned) {
+      if (!stops && w.quietly === undefined) continue;
       forgetStop(remembered, w.power);
       const shown = points(w.threat.readiness);
       remembered.add(
@@ -338,9 +426,11 @@ export function threatNewsOfDay(
           front: frontOf(w.threat),
           covered: shown,
           named: w.named,
+          quiet: !stops,
         }),
       );
-      const freedTo = freedShare(after, world, w.power, w.threat);
+      if (stops) keepStopped(remembered, w.power, w.since, shown, before.day);
+      const freedTo = stops ? freedShare(after, world, w.power, w.threat) : undefined;
       if (freedTo !== undefined)
         remembered.add(
           `${HELD}${w.power}:${before.day}:${points(freedTo)}:${w.threat.heldBy.join(',')}`,
@@ -372,9 +462,9 @@ export function threatNewsOfDay(
       ? `${folded}${
           first.climb
             ? // A climb repeats a stop the player read whole, so it says least of the warnings that stop.
-              `${first.name} has climbed to ${share(first.threat.readiness)} ${near(after, first.threat)}, from ${first.climb.share}% at its last stop on ${dateText(first.climb.day)}, and may declare ${first.from}.`
+              `${first.name} has climbed to ${share(first.threat.readiness)} ${near(after, first.threat)}, from ${lastText(first.climb)}, and may declare ${first.from}.`
             : first.told === undefined
-              ? `${first.name} could soon declare war on you: it has ${share(first.threat.readiness)} of the strength it needs ${first.threat.pressed ? weighed(after, first.threat) : near(after, first.threat)}, and may declare ${first.from}${holds}.`
+              ? `${first.name} could soon declare war on you: it has ${share(first.threat.readiness)} of the strength it needs ${first.threat.pressed ? weighed(after, first.threat) : near(after, first.threat)}, and may declare ${first.from}${holds}.${sailsText(after, world, first.power, first.threat)}`
               : `${first.name} still stands near war, as warned on ${dateText(first.told)}: ${share(first.threat.readiness)} ${first.threat.pressed ? weighed(after, first.threat) : near(after, first.threat)}, and it may declare ${first.from}${holds}.`
         }${whatCounts(after, first.power, first.threat, after, first.by, 'corner', first.threat.pressed ? training(after, world).get(first.power) : undefined, treasuryAdvice(after, world, first.power, first.threat), world, held === '', foldedBand?.city === first.threat.front)}${held !== '' || first.threat.pressed ? held : stayedWords(first.threat)} See At peace in Wars.`
       : `${listed(warned.map((w) => w.name))} could soon declare war on you, with ${listed(warned.map((w) => share(w.threat.readiness)))} of the strength each needs. If they hold it, ${listed(warned.map((w) => `${w.name}${w.told === undefined ? '' : `, as warned on ${dateText(w.told)},`} may declare ${w.from}`))}.${heldOthers}${heldOthers === '' && stayedPoints(warned[0]?.threat) > 0 ? ` Each needs ${stayedPoints(warned[0]?.threat)}% less: you have not grown.` : ''} What lowers each is under At peace in Wars.`
@@ -535,28 +625,23 @@ function forgetGuardStop(remembered: Set<string>, faction: string) {
 }
 
 /**
- * Whether the line GUARDS_AHEAD_DAYS before guards lapse stops the game: the power would then
- * stand at NOTICE_SHARE or more and be free to declare, so the player renews them while a band
- * hired today still counts in time. A power that stopped the game for this in the last
+ * Whether the line GUARDS_AHEAD_DAYS before guards lapse, on a day the power would then stand at
+ * NOTICE_SHARE or more and be free to declare, stops the game, so the player renews them while a
+ * band hired today still counts in time. A power that stopped the game for this in the last
  * THREAT_SPARE_DAYS stops it again only THREAT_SPARE_RISE points higher, as a warning does, since
  * one power's bands lapsing a few weeks apart stopped one game five times in a year.
  */
 function aheadStops(
   remembered: ReadonlySet<string>,
   power: FactionId,
-  soon: { on: number; bare: number },
-  since: number,
+  bare: number,
   day: number,
 ): boolean {
-  if (soon.bare < NOTICE_SHARE || since + NOTICE_DAYS > soon.on) return false;
   const prefix = `${GUARD_STOP}${power}:`;
   for (const key of remembered) {
     if (!key.startsWith(prefix)) continue;
     const [last = '', share = ''] = key.slice(prefix.length).split(':');
-    if (
-      day - Number(last) <= THREAT_SPARE_DAYS &&
-      points(soon.bare) - Number(share) < THREAT_SPARE_RISE
-    )
+    if (day - Number(last) <= THREAT_SPARE_DAYS && points(bare) - Number(share) < THREAT_SPARE_RISE)
       return false;
   }
   return true;
@@ -575,6 +660,7 @@ function aheadAlert(
     bare: number;
     stayedHome: number;
     stops: boolean;
+    free: boolean;
   },
 ): Alert {
   const city = state.cities[ahead.city];
@@ -583,7 +669,7 @@ function aheadAlert(
     day: (state.day - 1) as Day,
     tone: 'bad',
     ...(ahead.stops ? { pause: { kind: 'warThreat' } as const } : {}),
-    text: `The ${whole(ahead.men)} guards at ${city?.name ?? ahead.city} stop counting against ${factionName(state, ahead.power)}'s war in ${daysText(ahead.on - state.day)}, on ${dateText(ahead.on)}: it would then stand at ${share(ahead.bare)}${ahead.stops ? ' and may declare' : ''}.${stayedWords(ahead)} A new band counts ${GUARD_DETER_DAYS} days, for ${whole(guardGoldOf(state.player))} gold.`,
+    text: `The ${whole(ahead.men)} guards at ${city?.name ?? ahead.city} stop counting against ${factionName(state, ahead.power)}'s war in ${daysText(ahead.on - state.day)}, on ${dateText(ahead.on)}: it would then stand at ${share(ahead.bare)}${ahead.free ? ' and may declare' : ''}.${stayedWords(ahead)} A new band counts ${GUARD_DETER_DAYS} days, for ${whole(guardGoldOf(state.player))} gold.`,
     ...(city ? { focus: { at: city.position } } : {}),
   };
 }
@@ -638,19 +724,25 @@ function ranOnText(
     from: string;
     stop: Stop;
     climb: Stop | undefined;
+    told: number | undefined;
     named: number;
+    quietly: Stopped | undefined;
   }[],
 ): string {
   const [one, ...others] = spared;
   if (!one) return '';
   // Each power's day of war and stop would not fit the corner, so the At peace rows give them.
   if (others.length > 0)
-    return `${listed(spared.map((w) => w.name))} could soon declare war on you, with ${listed(spared.map((w) => share(w.threat.readiness)))} of the strength each needs. The game ran on: ${spared.some((w) => w.climb) ? 'none may declare before the day its last stop named' : `none stands ${THREAT_SPARE_RISE} points above its last stop`}. See At peace in Wars.`;
+    return `${listed(spared.map((w) => w.name))} could soon declare war on you, with ${listed(spared.map((w) => share(w.threat.readiness)))} of the strength each needs. The game ran on: ${spared.some((w) => w.climb && !w.quietly) ? 'none may declare before the day its last stop named' : spared.some((w) => w.quietly) ? 'each has stopped the game for its threat already' : `none stands ${THREAT_SPARE_RISE} points above its last stop`}. See At peace in Wars.`;
+  if (one.quietly && one.climb)
+    return `${one.name} has climbed to ${share(one.threat.readiness)} ${near(state, one.threat)}, from ${lastText(one.climb)}. The game ran on: it stopped for ${one.quietly.band * THREAT_BAND}% or more on ${dateText(one.quietly.day)}. See At peace in Wars.`;
+  if (one.quietly)
+    return `${one.name} still stands near war, as warned on ${dateText(one.told ?? one.quietly.day)}: ${share(one.threat.readiness)} ${near(state, one.threat)}, and it may declare ${one.from} if it holds it. The game ran on: it stopped for this threat on ${dateText(one.quietly.day)}. See At peace in Wars.`;
   if (one.climb)
-    return `${one.name} has climbed to ${share(one.threat.readiness)} ${near(state, one.threat)}, from ${one.climb.share}% at its last stop on ${dateText(one.climb.day)}. The game ran on: it may declare ${one.from}${one.climb.named === one.named ? ', as that stop said' : ''}. See At peace in Wars.`;
+    return `${one.name} has climbed to ${share(one.threat.readiness)} ${near(state, one.threat)}, from ${lastText(one.climb)}. The game ran on: it may declare ${one.from}${one.climb.named === one.named ? ', as that stop said' : ''}. See At peace in Wars.`;
   const rise = points(one.threat.readiness) - one.stop.share;
   const higher = rise > 0 ? `only ${rise} ${rise === 1 ? 'point' : 'points'} higher` : 'no higher';
-  return `${one.name} could soon declare war on you: ${share(one.threat.readiness)} of the strength it needs ${near(state, one.threat)}, ${one.from}. The game ran on: its stop on ${dateText(one.stop.day)} was at ${one.stop.share}%, and it stands ${higher}. See At peace in Wars.`;
+  return `${one.name} could soon declare war on you: ${share(one.threat.readiness)} of the strength it needs ${near(state, one.threat)}, ${one.from}. The game ran on: its ${one.stop.quiet ? 'last line' : 'stop'} on ${dateText(one.stop.day)} was at ${one.stop.share}%, and it stands ${higher}. See At peace in Wars.`;
 }
 
 /**
@@ -686,9 +778,29 @@ export function declarationNews(
         ? `First ${march ? `${march}, or ` : ''}raise men: ${advice.text}.`
         : `${march ? `First ${march}; you` : 'You'} can raise no men now${advice.text === '' ? ': no city of yours may recruit' : `: ${advice.text}`}.`;
   return {
-    text: `${name} declared war on you, its armies ready ${weighed(before, threat)}. ${first}`,
+    text: `${name} declared war on you, its armies ready ${weighed(before, threat)}. ${first}${sailsText(after, world, power, threat)}`,
     at: front?.position,
   };
+}
+
+/**
+ * " Macedon can also sail: Roma holds 4,500 men.", when the power weighs a city and its own ports
+ * sail to another city of the player's, by the crossing its armies' routes take, so its attack
+ * may land away from the front the line sends the player to. Nothing when the capital is that
+ * front, or for a power that weighs the field armies, whose line sends the player to no city.
+ * Reckoned only on the day of a warning that stops the game or a declaration.
+ */
+function sailsText(state: State, world: World, power: FactionId, threat: Threat): string {
+  const front = threat.front;
+  const capital = homeCapital(state, world, state.player);
+  if (threat.pressed || !capital || capital.id === front) return '';
+  const router = createRouter(state, world, power);
+  const lands = Object.values(state.cities).some(
+    (city) => city.owner === state.player && city.id !== front && router.sails(city),
+  );
+  return lands
+    ? ` ${factionName(state, power)} can also sail: ${capital.name} holds ${whole(capital.garrison)} men.`
+    : '';
 }
 
 /** The share staying home takes off the strength a power needs, in whole points, 0 when it takes off none. */
@@ -1286,9 +1398,13 @@ export function quickestRecruiter(state: State, troop: Troop): CityId | undefine
  */
 export function foodFix(state: State, anyGold = false): string | undefined {
   const site = canalSite(state, undefined, anyGold);
-  if (!site) return undefined;
-  const { name, gold, food } = BUILDINGS[site.kind];
-  return `${name} at ${site.city.name}, ${whole(gold)} gold, feed ${whole(Math.floor(food / foodPerManOf(state, state.player)))} more`;
+  return site && fixAt(state, site.city.name, site.kind);
+}
+
+/** The food building `kind` at the city named `city` in the words of `foodFix`. */
+export function fixAt(state: State, city: string, kind: 'canals' | 'reservoirs'): string {
+  const { name, gold, food } = BUILDINGS[kind];
+  return `${name} at ${city}, ${whole(gold)} gold, feed ${whole(Math.floor(food / foodPerManOf(state, state.player)))} more`;
 }
 
 /** What every line that would advise raising men says instead when food feeds no more. */

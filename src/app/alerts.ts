@@ -548,6 +548,8 @@ export function sightingsOfDay(
       }, 0);
     // Men too few to cut a city's food, with any besieging it already, cannot take it, so they do not stop the game.
     const few = city !== undefined && count + besieging < BLOCKADE_ODDS * city.garrison;
+    // Men too few alone join a siege already under way, whose stop the war has spent, so the line says what makes them matter.
+    const joins = city !== undefined && !few && count < BLOCKADE_ODDS * city.garrison;
     const text =
       group.length === 1
         ? first.alone
@@ -559,7 +561,11 @@ export function sightingsOfDay(
         kind: 'enemySighted',
         day,
         tone: 'bad',
-        text: few ? `${text}, too few to starve its garrison of ${whole(city.garrison)}` : text,
+        text: few
+          ? `${text}, too few to starve its garrison of ${whole(city.garrison)}`
+          : joins
+            ? `${text}, too few alone to starve its garrison of ${whole(city.garrison)}, but it joins the ${whole(besieging)} men besieging it`
+            : text,
         focus: first.focus,
         ...(!few && { pause: { kind: 'sighted' as const, once: warOnce(after, first.owner) } }),
       },
