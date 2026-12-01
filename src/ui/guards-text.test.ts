@@ -13,7 +13,7 @@ import { newGame } from '../sim/new-game.ts';
 import { warKey } from '../sim/state/war.ts';
 import { limitsOf } from '../sim/systems/economy.ts';
 import { buildWorld } from '../sim/world/world.ts';
-import { GUARD_DAYS } from '../sim/guards.ts';
+import { GUARD_DAYS, GUARD_GOLD } from '../sim/guards.ts';
 import { RIVAL_ODDS, STAY_HOME_PER_YEAR } from '../sim/ai/thresholds.ts';
 import { TROOPS, type Troop } from '../sim/troops.ts';
 import { cityGuards, guardsLine, weighedLine } from './guards-text.ts';
@@ -164,6 +164,8 @@ describe('a band that does not take a power off notice', () => {
    * Roma to that pressure falls there at the band it did before.
    */
   const ODDS_WALLS = 2000;
+  /** Men at Roma that leave its share to the odds, where the gold Rome holds still moves it, a point either side of 80%. */
+  const GOLD_WALLS = 1700;
   const afterHire = (state: GameState) => {
     const hired = structuredClone(state);
     executeOrder(hired, hireAtRoma, atlas);
@@ -183,13 +185,19 @@ describe('a band that does not take a power off notice', () => {
 
   it('reckons the band you hired on the gold you hold, not the gold one more band would need', () => {
     const state = carthageAt(6360);
-    roma(state).garrison += ODDS_WALLS;
+    roma(state).garrison += GOLD_WALLS;
     const rome = state.factions[f.rome];
     if (!rome) throw new Error('no Rome');
     rome.stores.gold = 3000;
     const hired = afterHire(state);
     const real = warReadiness(hired, atlas, carthage, f.rome)?.readiness ?? 1;
     expect(real).toBeLessThan(0.8);
+    // The gold one more band would need reads a different share, so a line reckoned on it would show.
+    const toppedUp = structuredClone(hired);
+    const purse = toppedUp.factions[f.rome];
+    if (purse) purse.stores.gold = GUARD_GOLD;
+    const topped = warReadiness(toppedUp, atlas, carthage, f.rome)?.readiness ?? 1;
+    expect(Math.round(topped * 100)).not.toBe(Math.round(real * 100));
     const [line] = cityGuards(state, [hireAtRoma], roma(state), atlas).hire.threats;
     expect(line).toMatch(
       new RegExp(`^Carthage, with the band you hired: ${Math.round(real * 100)}% `),
