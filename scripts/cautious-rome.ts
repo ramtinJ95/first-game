@@ -509,7 +509,6 @@ function answerOrders(
   }
   for (const army of Object.values(state.armies)) {
     if (army.owner !== rome) continue;
-    const { activity } = army;
     const to = kept.has(army.id) && capital ? capital : at;
     const order = moveTo(army, to.position);
     if (order) orders.push(order);

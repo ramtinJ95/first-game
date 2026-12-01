@@ -90,7 +90,7 @@ export function wallWear(state: DeepReadonly<GameState>, armies: readonly DeepRe
 }
 /** The share of its full garrison that a city without food loses to hunger each day, rounded up. */
 export const HUNGER_SHARE = 0.05;
-/** The chance each day that the garrison of a city whose walls are down gives up. */
+/** The chance each day that the garrison of a city whose walls are down and whose food is gone gives up. */
 export const GIVE_UP_CHANCE = 0.1;
 /** Walls, garrison, and food of a city not under siege regain a share of their full value each day: one over this. */
 export const RECOVERY_DAYS = 120;
@@ -170,7 +170,7 @@ function nearestEnemyCity(
  * BLOCKADE_ODDS times the garrison cut the food: it goes first, a day at a time, and
  * then hunger takes a share of the full garrison each day. Fewer besiegers do not, and
  * the garrison sallies against them. The city falls when its garrison is gone, or, once
- * its walls are down, when the garrison gives up, but never while a field army of its
+ * its walls are down and its food gone, when the garrison gives up, but never while a field army of its
  * owner stands at it.
  */
 function besiegeOneDay(state: GameState, id: SiegeId) {
@@ -197,7 +197,10 @@ function besiegeOneDay(state: GameState, id: SiegeId) {
     city.garrison = Math.max(0, city.garrison - hunger);
   }
   if (defendersAt(state, city)) return;
-  if (city.garrison === 0 || (city.walls === 0 && nextRandom(state) < GIVE_UP_CHANCE)) {
+  if (
+    city.garrison === 0 ||
+    (city.walls === 0 && city.foodDays === 0 && nextRandom(state) < GIVE_UP_CHANCE)
+  ) {
     cityFalls(state, siege);
   }
 }

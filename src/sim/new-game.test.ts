@@ -170,6 +170,9 @@ describe('newGame on the committed map', () => {
     punic.activity = { kind: 'idle', position: { ...roman.activity.position } };
     roman.stance = 'skirmishAndWithdraw';
     punic.stance = 'allOutAssault';
+    // Few men on Roma's walls, so the Punic army wins the battle beside them and lays the siege.
+    const roma = state.cities['roma' as CityId];
+    if (roma) roma.garrison = 100;
     let battleDays = 0;
     let siegeDays = 0;
     for (let day = 0; day < 365; day++) {

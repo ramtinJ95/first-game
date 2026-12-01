@@ -27,8 +27,10 @@ const world = fixtureWorld();
 const STORES = { gold: 10_000, food: 10_000, manpower: 0 };
 const FAR_AWAY: ArmyActivity = { kind: 'idle', position: { x: 0, y: 0 } };
 
-function atWar(seed = 1): GameState {
+/** The fixture at war, with no garrison to fight beside an army at its walls unless `garrisons`. */
+function atWar(seed = 1, garrisons = false): GameState {
   const state = buildFixture(seed);
+  if (!garrisons) for (const city of Object.values(state.cities)) city.garrison = 0;
   expect(
     executeOrder(
       state,
@@ -304,6 +306,44 @@ describe('engagement', () => {
   });
 });
 
+describe('a battle at the walls', () => {
+  /** A Roman army of 1,000 at Roma against a Punic army of 2,500 that marches on it. */
+  function atRoma(garrisons: boolean) {
+    const state = atWar(1, garrisons);
+    place(state, FIXTURE.romanArmy, FAR_AWAY);
+    place(state, FIXTURE.punicArmy, FAR_AWAY);
+    const defenders = addArmy(state, 'defenders', 1000, { kind: 'idle', position: ROMA });
+    const landing = addArmy(
+      state,
+      'landing',
+      2500,
+      { kind: 'marching', position: { x: ROMA.x + 5, y: ROMA.y }, waypoints: [ROMA] },
+      FIXTURE.carthage,
+    );
+    let current = state;
+    do current = tick(current, [], world).state;
+    while (Object.keys(current.battles).length > 0 || current.day < 2);
+    return { state, current, defenders, landing };
+  }
+
+  test('an army at its own city fights with the garrison beside it, and holds against an army it could not beat alone', () => {
+    const alone = atRoma(false);
+    expect(army(alone.current, alone.landing).activity.kind).toBe('besieging');
+    expect(army(alone.current, alone.defenders).activity).not.toMatchObject({ position: ROMA });
+
+    const walled = atRoma(true);
+    expect(walled.current.armies[walled.landing]?.activity.kind).not.toBe('besieging');
+    expect(army(walled.current, walled.defenders).activity).toMatchObject({
+      kind: 'idle',
+      position: ROMA,
+    });
+    expect(walled.current.cities[FIXTURE.roma]?.garrison).toBeGreaterThanOrEqual(
+      walled.state.cities[FIXTURE.roma]?.garrison ?? Infinity,
+    );
+    expectConsistent(walled.current);
+  });
+});
+
 describe('the end of a battle', () => {
   test('the winner stands where it fought and the beaten army retreats to its nearest safe city', () => {
     let state = atWar();
@@ -328,7 +368,10 @@ describe('the end of a battle', () => {
   });
 
   test('a beaten army beside its own besieged city goes past it to safety and is alive 30 days later', () => {
-    let state = atWar();
+    let state = atWar(1, true);
+    // A few men on the walls, too few to turn the battle.
+    const capua = state.cities[FIXTURE.capua];
+    if (capua) capua.garrison = 100;
     place(state, FIXTURE.romanArmy, FAR_AWAY);
     place(state, FIXTURE.punicArmy, { kind: 'idle', position: { x: CAPUA.x + 3, y: CAPUA.y } });
     state = tick(state, [], world).state;

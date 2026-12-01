@@ -72,6 +72,8 @@ describe('how a war stands', () => {
     const roman = state.armies[f.romanArmy];
     if (!punic || !roman || roman.activity.kind !== 'idle') throw new Error('fixture');
     punic.activity = { kind: 'idle', position: { ...roman.activity.position } };
+    // The armies alone fight, so neither breaks on the first day to Roma's garrison beside the legion.
+    for (const city of Object.values(state.cities)) city.garrison = 0;
     for (let day = 0; day < 3; day += 1) state = tick(state, [], world).state;
     const [battle] = Object.values(state.battles);
     const rome = warStanding(state, f.rome, f.carthage);
