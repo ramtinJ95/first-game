@@ -39,7 +39,7 @@ import { showFrameMeter } from './frame-meter.ts';
 import { guardNewsOfDay } from './guard-news.ts';
 import { BUILDING_HINT_KEY, buildingHintOfDay } from './building-hint.ts';
 import { advanceNewsOfDay } from './advance-news.ts';
-import { FOOD_CAP_KEY, foodCapNewsOfDay } from './food-cap.ts';
+import { foodCapNewsOfDay } from './food-cap.ts';
 import { unpaidNewsOfDay } from './unpaid-news.ts';
 import { refusalText } from './names.ts';
 import { alertsInSight, followJoin, seesPick, sightOfAll } from './sighted.ts';
@@ -297,7 +297,7 @@ const clock = createClock({
     toldOnce = new Set([
       ...stops.told,
       ...(hint.length > 0 ? [BUILDING_HINT_KEY] : []),
-      ...(foodCap.spent ? [FOOD_CAP_KEY] : []),
+      ...foodCap.told,
     ]);
     if (stops.news.length > 0) {
       chronicle = withNews(chronicle, stops.news).slice(0, CHRONICLE_KEPT);

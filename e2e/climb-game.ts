@@ -1,5 +1,6 @@
 import type { Alert } from '../src/app/alerts.ts';
 import { pageData } from '../src/app/page.ts';
+import { THREAT_BAND } from '../src/app/threat-news.ts';
 import { warReadiness } from '../src/sim/ai/war.ts';
 import { GUARD_BAND, GUARD_DAYS, GUARD_DETER_DAYS } from '../src/sim/guards.ts';
 import type { CityId, FormationId } from '../src/sim/ids.ts';
@@ -10,7 +11,9 @@ import { armyOf, carthage, carthageNearsWar, map, rome } from './support.ts';
 
 /**
  * `carthageNearsWar` with 5,600 Carthaginians on day 100, on notice since day 60 and warned on
- * day 70, when the game stopped for it at `stoppedAt` points below its share today, and Roma
+ * day 70, a warning a stop of day 50 spared, made at its share today or, with `stoppedAt`, that
+ * many points or more below it and a band of THREAT_BAND lower, so its notice has not stopped the
+ * game yet and a climb stops it, and Roma
  * holding `bands` bands which Carthage counts until day `lapse`, 101 unless given: saved with
  * what the page was told. At 5,600 Carthage stands near 95% once the bands stop counting, so it does
  * not declare in the days the scenario plays.
@@ -50,7 +53,10 @@ export function carthageClimbs(
       selection: undefined,
       panel: undefined,
       occupied: new Map(),
-      told: new Set(['threat:carthage:70', `threat-stop:carthage:70:${share - stoppedAt}:roma`]),
+      told: new Set([
+        'threat:carthage:70',
+        `threat-stop:carthage:50:${stoppedAt === 0 ? share : Math.min(share - stoppedAt, Math.floor(share / THREAT_BAND) * THREAT_BAND - 1)}:roma`,
+      ]),
       weakSieges: new Map(),
     }),
   );

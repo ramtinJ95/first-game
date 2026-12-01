@@ -836,6 +836,63 @@ describe('sightingsOfDay', () => {
     expect(stopsOfDay(few ? [few] : [], ALL_PAUSES, new Set()).told.size).toBe(0);
   });
 
+  it("says a march too few alone joins the men besieging the city, as round eighteen's 800 men on a besieged Roma ran on without a word", () => {
+    const before = buildFixture();
+    atWar(before);
+    const roma = before.cities[f.roma];
+    const carthago = before.cities[f.carthago];
+    if (!roma || !carthago) throw new Error('fixture changed');
+    roma.garrison = 2000;
+    const siege = 'siege-roma' as SiegeId;
+    const camp = 'army-camp' as ArmyId;
+    const campSpears = 'formation-camp' as FormationId;
+    before.armies[camp] = {
+      id: camp,
+      owner: f.carthage,
+      name: 'Host of Mago',
+      formations: [campSpears],
+      stance: 'holdTheLine',
+      generalSkill: 3,
+      activity: { kind: 'besieging', position: { ...roma.position }, siege },
+    };
+    before.formations[campSpears] = {
+      id: campSpears,
+      army: camp,
+      troop: 'spearmen',
+      men: 1000,
+      morale: 1,
+    };
+    before.sieges[siege] = { id: siege, city: f.roma, besiegers: [camp], startedOn: 0 as Day };
+    const punic = before.armies[f.punicArmy];
+    if (punic)
+      punic.activity = {
+        kind: 'marching',
+        position: { ...carthago.position },
+        waypoints: [roma.position],
+      };
+    const after = structuredClone(before);
+    after.day = (before.day + 1) as Day;
+    const marching = after.armies[f.punicArmy];
+    if (marching)
+      marching.activity = {
+        kind: 'marching',
+        position: { x: roma.position.x, y: roma.position.y + 130 },
+        waypoints: [roma.position],
+      };
+    expectConsistent(after);
+    const [line] = sightingsOfDay(
+      before,
+      after,
+      sightOf(before, world, f.rome),
+      sightOf(after, world, f.rome),
+      world,
+    );
+    expect(line?.text).toBe(
+      "Carthage's Host of Hanno with 1,500 men is marching on Roma, too few alone to starve its garrison of 2,000, but it joins the 1,000 men besieging it",
+    );
+    expect(line?.pause).toEqual({ kind: 'sighted', once: expect.any(String) });
+  });
+
   it('says nothing of an enemy heading elsewhere, or of a power at peace', () => {
     expect(sighted('march', 'carthago')).toEqual([]);
     expect(sighted('sail', 'carthago')).toEqual([]);

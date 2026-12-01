@@ -726,6 +726,36 @@ export function carthageDeclaresWar(): GameState {
   return state;
 }
 
+/**
+ * `carthageNearsWar` with Carthage at 100 men and Macedon at 30,000, every other great power
+ * bound by a truce with Rome: Macedon stands near war weighing Capua, and its own ports sail to
+ * Rome's other cities, as round eighteen's Macedon weighed Ariminum and sailed to Roma.
+ */
+export function macedonNearsWar(): GameState {
+  const state = carthageNearsWar();
+  const macedon = 'macedon' as FactionId;
+  const punic = state.formations[armyOf(state, carthage).formations[0] as FormationId];
+  const macedonians = state.formations[armyOf(state, macedon).formations[0] as FormationId];
+  if (!punic || !macedonians) throw new Error('no Carthaginian or Macedonian army');
+  punic.men = 100;
+  macedonians.men = 30_000;
+  for (const power of Object.values(state.factions))
+    if (power.kind === 'greatPower' && power.id !== rome && power.id !== macedon)
+      state.truces[warKey(power.id, rome)] = { since: state.day, endsOn: (state.day + 365) as Day };
+  return state;
+}
+
+/** `macedonNearsWar` on day 100, on notice since day 60, so Macedon declares war that day. */
+export function macedonDeclaresWar(): GameState {
+  const state = macedonNearsWar();
+  state.day = 100 as Day;
+  for (const truce of Object.values(state.truces)) truce.endsOn = (state.day + 365) as Day;
+  const power = state.factions['macedon' as FactionId];
+  if (!power) throw new Error('no Macedon');
+  power.noticeSince = 60 as Day;
+  return state;
+}
+
 /** The day `carthageWarnsAgain` remembers Carthage's last stop, Year 1, day 250. */
 export const CARTHAGE_STOPPED_ON = 250;
 

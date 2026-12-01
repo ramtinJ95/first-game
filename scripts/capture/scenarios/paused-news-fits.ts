@@ -6,6 +6,8 @@ import {
   carthageNearsWar,
   dropSave,
   fiveFleetsOnRoma,
+  macedonDeclaresWar,
+  macedonNearsWar,
   openGame,
   outnumberedAt,
   pause,
@@ -33,6 +35,7 @@ import { warKey } from '../../../src/sim/state/war.ts';
 import { areAtWar } from '../../../src/sim/wars.ts';
 import { defineScenario } from '../scenario.ts';
 import { pageData } from '../../../src/app/page.ts';
+import { THREAT_BAND } from '../../../src/app/threat-news.ts';
 import { saveGame } from '../../../src/sim/save.ts';
 
 /**
@@ -215,8 +218,8 @@ const longest = fromSave(carthageClimbs(8, 2));
  * The longest stops of all: Carthage of 6,500 held back by its war with Lepcis Magna
  * (`carthageHeldByLepcis`), with two bands at Roma that stop counting on day 101, so the day's
  * stop tells the lapsed guards, the treasury, the food and the war that holds it back.
- * - `climb`: on notice since day 60, its last stop on day 70 8 points below its share without the guards.
- * - `reminder`: on notice since day 10 and warned on day 17, so the day's stop is its reminder.
+ * - `climb`: on notice since day 60, its last stop on day 70 8 points or more below its share without the guards, a band of THREAT_BAND lower.
+ * - `reminder`: on notice since day 10 and warned on day 17, a warning a stop of day 5 spared, so the day's stop is its reminder.
  * - `first`: on notice since day 93 and never warned, so the day's stop is its first warning.
  */
 function heldStop(play: 'climb' | 'reminder' | 'first'): {
@@ -239,9 +242,12 @@ function heldStop(play: 'climb' | 'reminder' | 'first'): {
   );
   const told =
     play === 'climb'
-      ? ['threat:carthage:70', `threat-stop:carthage:70:${share - 8}:roma`]
+      ? [
+          'threat:carthage:70',
+          `threat-stop:carthage:70:${Math.min(share - 8, Math.floor(share / THREAT_BAND) * THREAT_BAND - 1)}:roma`,
+        ]
       : play === 'reminder'
-        ? ['threat:carthage:17', 'threat-stop:carthage:17:80:roma']
+        ? ['threat:carthage:17', 'threat-stop:carthage:5:80:roma']
         : [];
   return { state, told };
 }
@@ -468,6 +474,18 @@ const STOPS: readonly {
     make: carthageDeclaresOnFewMen,
     line: /Carthage declared war on you, .*First march your armies to Roma; you can raise no men now: Skirmishers need 500 men/,
     shot: 'war-declared',
+  },
+  {
+    name: 'a warning by a city from a power that can also sail',
+    make: macedonNearsWar,
+    line: /Macedon could soon declare war on you.*near Capua.*Macedon can also sail: Roma holds 3,000 men\./,
+    shot: 'sailing-warning',
+  },
+  {
+    name: 'a declaration of war from a power that can also sail',
+    make: macedonDeclaresWar,
+    line: /Macedon declared war on you, .*First march your armies to Capua.*Macedon can also sail: Roma holds 3,000 men\./,
+    shot: 'sailing-declaration',
   },
   { name: 'a city in danger', make: alone(ownCityInDangerTomorrow), line: /is in danger/ },
   { name: 'fleets sighted', make: alone(fleetsOnFewerMen), line: /sail|march/ },
