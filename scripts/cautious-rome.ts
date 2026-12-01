@@ -29,7 +29,7 @@ import { WAR_REACH_KM } from '../src/sim/ai/thresholds.ts';
 import { limitsOf } from '../src/sim/systems/economy.ts';
 import { homeCapital } from '../src/sim/ai/situation.ts';
 import { NOTICE_DAYS, NOTICE_SHARE } from '../src/sim/ai/thresholds.ts';
-import { TROOPS, troopsFor } from '../src/sim/troops.ts';
+import { TROOPS, troopsFor, type Troop } from '../src/sim/troops.ts';
 import { peaceAnswer, peaceWish, warDamage } from '../src/sim/ai/peace.ts';
 import { GOLD_STEP, OFFER_GAP_DAYS } from '../src/sim/ai/thresholds.ts';
 import { standingOffer } from '../src/sim/peace/offer.ts';
@@ -132,7 +132,7 @@ export function playCautiousRome(
     fights?: boolean;
     /**
      * Whether Rome prepares as the eighteenth play-through's tester did: at each warning it raises
-     * the dearest troop its food and gold allow, again and again down to PREPARED_FLOOR gold, beside
+     * the dearest troop its food and gold allow, as many as they allow down to PREPARED_FLOOR gold, beside
      * the guards and the march to the named city, and on the day a line names what feeds more
      * men (the food-cap line, or a warning whose troop would desert) it builds it when it can.
      */
@@ -460,20 +460,15 @@ function answerOrders(
   const stores = state.factions[rome]?.stores;
   const capital = homeCapital(state, world, rome);
   if (raise && stores && capital && prepares) {
-    let { gold, manpower } = stores;
-    const dearest = troopsFor(rome).sort((a, b) => TROOPS[b].recruit.gold - TROOPS[a].recruit.gold);
-    for (let n = 1; ; n++) {
-      const troop = dearest.find(
-        (t) =>
-          gold - TROOPS[t].recruit.gold >= PREPARED_FLOOR &&
-          TROOPS[t].recruit.men <= manpower &&
-          !menDesertIfRaised(state, world, t, capital.id, n),
-      );
-      if (!troop) break;
-      gold -= TROOPS[troop].recruit.gold;
-      manpower -= TROOPS[troop].recruit.men;
+    const affords = (troop: Troop, n: number) =>
+      stores.gold - n * TROOPS[troop].recruit.gold >= PREPARED_FLOOR &&
+      n * TROOPS[troop].recruit.men <= stores.manpower &&
+      !menDesertIfRaised(state, world, troop, capital.id, n);
+    const troop = troopsFor(rome)
+      .sort((a, b) => TROOPS[b].recruit.gold - TROOPS[a].recruit.gold)
+      .find((t) => affords(t, 1));
+    for (let n = 1; troop && affords(troop, n); n++)
       orders.push({ kind: 'recruit', faction: rome, city: capital.id, troop });
-    }
   } else if (raise && stores && capital) {
     const troop = troopsFor(rome)
       .sort((a, b) => TROOPS[a].recruit.gold - TROOPS[b].recruit.gold)

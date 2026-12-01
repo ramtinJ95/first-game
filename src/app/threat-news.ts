@@ -30,6 +30,7 @@ import type { Stores } from '../sim/state/faction.ts';
 import { deterrentUntil, GUARD_BAND, GUARD_DETER_DAYS, guardGoldOf } from '../sim/guards.ts';
 import type { Day } from '../sim/state/day.ts';
 import {
+  BOLD_DAYS,
   NOTICE_DAYS,
   NOTICE_SHARE,
   STAY_HOME_CAP,
@@ -812,8 +813,15 @@ function sailsText(state: State, world: World, power: FactionId, threat: Threat)
 const stayedPoints = (threat: Pick<Threat, 'stayedHome'> | undefined) =>
   Math.round((threat?.stayedHome ?? 0) * 100);
 
+/** How the share days near war take off grows, in the words of the At peace note. */
+const BOLD_TEXT = `${Math.round((1 - NOTICE_SHARE) * 100)}% at most, once it has stood there ${whole(NOTICE_DAYS + BOLD_DAYS)} days`;
+
 /** How the share staying home takes off grows, in the words of the At peace note and the Guide. */
 export const STAYING_TEXT = `${Number((STAY_HOME_PER_YEAR * 100).toFixed(1))}% for each year of the game, to at most ${Number((STAY_HOME_CAP * 100).toFixed(1))}%`;
+
+/** The power's days on notice against the player, which make it bolder. */
+const daysNearWar = (state: State, power: FactionId) =>
+  whole(state.factions[power]?.noticeDays ?? 0);
 
 /**
  * A line's few words for what staying home and the power's days near war take off, or nothing;
@@ -829,9 +837,7 @@ function stayedWords(
   if (off <= 0) return '';
   const why = [
     ...(stayedPoints(threat) > 0 ? ['you have not grown'] : []),
-    ...(bold > 0
-      ? [`it has stood near war ${whole(state.factions[power]?.noticeDays ?? 0)} days`]
-      : []),
+    ...(bold > 0 ? [`it has stood near war ${daysNearWar(state, power)} days`] : []),
   ];
   return ` It needs ${off}% less: ${why.join(', and ')}.`;
 }
@@ -1089,7 +1095,7 @@ function whatCounts(
   bandTold = false,
 ): string {
   if (threat.pressed)
-    return ` ${raiseAdvice(state, power, waiting, by, where, muster, world)}. ${stayed && stayedPoints(threat) > 0 ? `It weighs you so, and needs ${stayedPoints(threat)}% less,` : 'It weighs you so'} only while you hold no more cities than at the start.`;
+    return ` ${raiseAdvice(state, power, waiting, by, where, muster, world)}. ${stayed && stayedPoints(threat) > 0 ? `It weighs you so, and needs ${stayedPoints(threat)}% less,` : 'It weighs you so'} only while you hold no more cities than at the start.${threat.bold > 0 ? ` It ${stayed && stayedPoints(threat) > 0 ? 'also ' : ''}needs ${Math.round(threat.bold * 100)}% less: it has stood near war ${daysNearWar(state, power)} days.` : ''}`;
   const front = state.cities[threat.front];
   const gold = state.factions[state.player]?.stores.gold ?? 0;
   const hoard =
@@ -1172,6 +1178,8 @@ export interface StandingThreat {
   readonly hoard: number;
   /** The share by which the player's staying in the cities it began with lowers the strength it needs, 0 when it does not. */
   readonly stayedHome: number;
+  /** The share by which its days near war lower the strength it needs, 0 when they do not. */
+  readonly bold: number;
   readonly text: string;
 }
 
@@ -1211,6 +1219,7 @@ export function standingThreats(
           weighs: undefined,
           hoard: 0,
           stayedHome: 0,
+          bold: 0,
           text: `${name} may not declare war on you now: ${fightingWords(state, fighting)}.${freed === undefined ? '' : ` Once ${fighting.length > 1 ? 'those wars end' : 'that war ends'}, ${name} would stand at ${share(freed)} of the strength it needs.`}`,
         };
       }
@@ -1222,6 +1231,7 @@ export function standingThreats(
           weighs: undefined,
           hoard: 0,
           stayedHome: 0,
+          bold: 0,
           text: `${name} is not weighing a war on you now: none of its cities is near enough to yours, or none of its armies stands ready to march.`,
         };
       // What counts at a city and what the treasury takes off are the same for every power, so the notes say them once.
@@ -1245,6 +1255,7 @@ export function standingThreats(
         weighs: threat.pressed ? 'field' : threat.front,
         hoard: threat.hoard,
         stayedHome: threat.stayedHome,
+        bold: threat.bold,
         text: `${name} has ${share(threat.readiness)} of the strength it needs to declare war on you, ${weighed(state, threat)}.${advice}${power.noticeSince === null ? '' : ` It may declare ${mayDeclare(state, power.noticeSince)} if it holds it.${ranOnRow(told, power.id, power.noticeSince)}`}`,
       };
     });
@@ -1341,6 +1352,11 @@ export function weighedNotes(state: State, threats: readonly StandingThreat[]): 
     notes.push(
       `You hold no more cities than at the start, so ${listed(stayed.map((threat) => threat.name))} ${stayed.length === 1 ? 'needs' : 'each need'} ${stayedPoints(first)}% less of the strength to declare war on you: ${STAYING_TEXT}. Holding more cities than at the start ends it.`,
     );
+  for (const threat of threats)
+    if (threat.bold > 0)
+      notes.push(
+        `${threat.name} has stood near war ${daysNearWar(state, threat.power)} days, so it needs ${Math.round(threat.bold * 100)}% less of the strength to declare war on you: ${BOLD_TEXT}. A war on you or a truce with it ends it.`,
+      );
   return notes;
 }
 

@@ -148,6 +148,9 @@ describe('a great power held near war on the player grows bolder', () => {
   function held(): { state: GameState; held: number } {
     for (let count = 100; ; count += 100) {
       const state = ready('strength');
+      // Carthage keeps its truces with the minors through the stand, so Rome is the one war it weighs.
+      for (const truce of Object.values(state.truces))
+        truce.endsOn = (state.day + 2 * (NOTICE_DAYS + BOLD_DAYS)) as Day;
       men(state, carthage, count);
       if ((warReadiness(state, world, carthage, rome)?.readiness ?? 0) >= 0.85)
         return { state, held: count };
