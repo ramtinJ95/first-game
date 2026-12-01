@@ -18,7 +18,7 @@ import * as routes from '../src/sim/trade/routes.ts';
 import { areAtWar } from '../src/sim/wars.ts';
 import { distance } from '../src/sim/world/find-path.ts';
 import { buildWorld, type World } from '../src/sim/world/world.ts';
-import { menDesertIfRaised, threatNewsOfDay } from '../src/app/threat-news.ts';
+import { declarationNews, menDesertIfRaised, threatNewsOfDay } from '../src/app/threat-news.ts';
 import { foodCapNewsOfDay } from '../src/app/food-cap.ts';
 import { canalSite } from '../src/ui/recruit-forecast.ts';
 import { GUARD_GOLD, guardRefusal, hireGuards } from '../src/sim/guards.ts';
@@ -329,6 +329,11 @@ export function playCautiousRome(
     for (const event of events) {
       if (event.kind !== 'warDeclared' || event.against !== rome) continue;
       if (next.factions[event.by]?.kind !== 'greatPower') continue;
+      if (
+        prepares &&
+        declarationNews(state, next, world, event.by).text.includes(' can also sail: ')
+      )
+        sailing.set(event.by, next.day + NOTICE_DAYS);
       const reach = inReach(next, event.by);
       if (guards === 'war' && reach[0]) threatened.push({ city: reach[0], until: 'three' });
       if (guards === 'warned') for (const city of reach) threatened.push({ city, until: 'full' });
@@ -513,7 +518,10 @@ function answerOrders(
 }
 
 /** The order that sends an idle or marching army of Rome's to a place, unless it stands there or is bound there. */
-function moveTo(army: GameState['armies'][ArmyId], to: { x: number; y: number }): Order | undefined {
+function moveTo(
+  army: GameState['armies'][ArmyId],
+  to: { x: number; y: number },
+): Order | undefined {
   const { activity } = army;
   if (activity.kind !== 'idle' && activity.kind !== 'marching') return undefined;
   const here = activity.kind === 'idle' ? activity.position : undefined;
