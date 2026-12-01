@@ -328,7 +328,8 @@ function heldLong(save: { state: GameState; told: readonly string[] }) {
   const punic = save.state.factions[carthage];
   const spearmen = save.state.formations[armyOf(save.state, carthage).formations[0] as FormationId];
   if (!punic || !spearmen) throw new Error('no Carthage');
-  punic.noticeDays = NOTICE_DAYS + BOLD_DAYS;
+  // The day the stop plays counts one more.
+  punic.noticeDays = NOTICE_DAYS + BOLD_DAYS - 1;
   spearmen.men = Math.round(spearmen.men * NOTICE_SHARE);
   return save;
 }
