@@ -17,7 +17,7 @@ import { areAtWar } from '../src/sim/wars.ts';
 import { distance } from '../src/sim/world/find-path.ts';
 import { buildWorld, type World } from '../src/sim/world/world.ts';
 import { menDesertIfRaised, threatNewsOfDay } from '../src/app/threat-news.ts';
-import { FOOD_CAP_KEY, foodCapNewsOfDay } from '../src/app/food-cap.ts';
+import { foodCapNewsOfDay } from '../src/app/food-cap.ts';
 import { canalSite } from '../src/ui/recruit-forecast.ts';
 import { GUARD_GOLD, guardRefusal, hireGuards } from '../src/sim/guards.ts';
 import { warReadiness } from '../src/sim/ai/war.ts';
@@ -271,7 +271,7 @@ export function playCautiousRome(
     const news = threatNewsOfDay(state, next, world, told, undefined, true, climbs);
     if (prepares) {
       const line = foodCapNewsOfDay(state, next, world, told, news);
-      if (line.spent) told.add(FOOD_CAP_KEY);
+      for (const key of line.told) told.add(key);
       const fix = canalSite(next, undefined);
       if (
         fix &&
