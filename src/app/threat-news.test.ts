@@ -311,7 +311,11 @@ describe('a power on notice that climbs, and guards that stop counting', () => {
 
   test('runs the game on ten days ahead, in the same line, once the notice has stopped the game', () => {
     const { before, after } = standing(5300, 100, 2, 111 - GUARD_DETER_DAYS);
-    const told = new Set([`threat:carthage:70`, `threat-stop:carthage:70:${shareOf(after)}:roma`]);
+    const told = new Set([
+      `threat:carthage:70`,
+      `threat-stop:carthage:70:${shareOf(after)}:roma`,
+      'threat-band:carthage:60:9:70',
+    ]);
     const [line] = threatNewsOfDay(before, after, world, told);
     expect(line).toMatchObject({ kind: 'guardsStopSoon' });
     expect(line?.text).toContain('and may declare. A new band counts 90 days');
@@ -1513,7 +1517,7 @@ describe('a warning soon after a stop for the same power runs the game on', () =
     ).not.toContain('warned again');
   });
 
-  test(`over notices that come and go, a war may never come more than ${THREAT_SPARE_DAYS} days after the last stop for its power`, () => {
+  test(`over notices that come and go, a war comes only on a notice that stopped the game, or within ${THREAT_SPARE_DAYS} days of a stop or a line that repeats one`, () => {
     const told = new Set<string>();
     let seed = 7;
     const next = (n: number) => {
@@ -1531,16 +1535,22 @@ describe('a warning soon after a stop for the same power runs the game on', () =
       if (!power) throw new Error('no Carthage');
       const since = day;
       const stands = 7 + next(200);
+      let stopped = false;
       for (; day < since + stands; day++) {
         state.day = day as Day;
         power.noticeSince = since as Day;
         if (
           day >= since + NOTICE_DAYS &&
+          !stopped &&
           (lastStop === undefined || day - lastStop > THREAT_SPARE_DAYS)
         )
           late.push(day);
         const news = stopsOfDay(threatNewsOfDay(state, state, world, told), ALL_PAUSES, new Set());
-        if (news.stop) lastStop = day;
+        if (news.stop) {
+          lastStop = day;
+          stopped = true;
+        } else if (news.news.some((a) => a.text.includes('The game ran on: it stopped for')))
+          lastStop = day;
         else if (news.news.length > 0) spared++;
       }
       const off = game(2000, 'empty', day);
@@ -2244,8 +2254,8 @@ describe('a power that can sail to a city away from the front it weighs', () => 
   });
 });
 
-describe('a climb within a band already told', () => {
-  test('runs the game on without a line, and a climb into the next band stops it', () => {
+describe('a climb within a band a stop of its notice showed', () => {
+  test('runs the game on in a line, and a climb into the next band stops it', () => {
     const told = new Set<string>();
     const at = (men: number, day: number) => {
       const state = game(men, 'empty', day);
@@ -2255,10 +2265,15 @@ describe('a climb within a band already told', () => {
       return threatNewsOfDay(state, state, world, told);
     };
     expect(at(6500, 97)[0]?.pause, 'the first warning, at 82%').toEqual({ kind: 'warThreat' });
-    expect(at(7000, 125), '88%, 6 points above the stop and in its band').toEqual([]);
-    const [climb] = at(7300, 126);
+    expect(at(7000, 125).map((a) => [a.text, a.pause])).toEqual([
+      [
+        'Carthage has climbed to 88% near Roma, from 82% at its last stop on Year 1, day 97. The game ran on: it stopped for 80% or more on Year 1, day 97. See At peace in Wars.',
+        undefined,
+      ],
+    ]);
+    const [climb] = at(7600, 126);
     expect(climb?.text).toMatch(
-      /^Carthage has climbed to 92% near Roma, from 82% at its last stop/,
+      /^Carthage has climbed to 96% near Roma, from 88% when last told on Year 1, day 125, and may declare any day now\./,
     );
     expect(climb?.pause).toEqual({ kind: 'warThreat' });
   });

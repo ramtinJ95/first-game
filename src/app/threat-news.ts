@@ -82,13 +82,15 @@ interface Stop {
   readonly front: string;
   readonly covered: number;
   readonly named: number | undefined;
+  /** Kept by a line that ran the game on, as a stop would keep it, and not by a stop. */
+  readonly quiet: boolean;
 }
 
 function stopOf(remembered: ReadonlySet<string>, faction: string): Stop | undefined {
   const prefix = `${STOP}${faction}:`;
   for (const key of remembered) {
     if (!key.startsWith(prefix)) continue;
-    const [day = '', share = '', front = '', covered = share, named] = key
+    const [day = '', share = '', front = '', covered = share, named, quiet] = key
       .slice(prefix.length)
       .split(':');
     return {
@@ -97,13 +99,18 @@ function stopOf(remembered: ReadonlySet<string>, faction: string): Stop | undefi
       front,
       covered: Number(covered),
       named: named === undefined ? undefined : Number(named),
+      quiet: quiet === 'q',
     };
   }
   return undefined;
 }
 
 const stopKey = (faction: string, stop: Stop) =>
-  `${STOP}${faction}:${stop.day}:${stop.share}:${stop.front}:${stop.covered}${stop.named === undefined ? '' : `:${stop.named}`}`;
+  `${STOP}${faction}:${stop.day}:${stop.share}:${stop.front}:${stop.covered}${stop.named === undefined ? '' : `:${stop.named}${stop.quiet ? ':q' : ''}`}`;
+
+/** The share and day of the stop as a line names it: a stop's, or a line's that ran the game on. */
+const lastText = (stop: Stop) =>
+  `${stop.share}% ${stop.quiet ? 'when last told' : 'at its last stop'} on ${dateText(stop.day)}`;
 
 function forgetStop(remembered: Set<string>, faction: string) {
   for (const prefix of [`${STOP}${faction}:`, `${HELD}${faction}:`])
@@ -164,10 +171,56 @@ function coverStop(remembered: Set<string>, faction: string, share: number) {
 /** The share a warning shows, in whole points of at most 100. */
 const points = (readiness: number) => Math.round(Math.min(1, readiness) * 100);
 
-/** A climb stops the game only into a band of this many points that no line told since its power's stop reached. */
+/**
+ * Once a notice has stopped the game, a climb stops it again only into a band of this many points
+ * above the highest a stop of that notice showed, so 90% and 100% stop the game after a stop at 85%.
+ */
 export const THREAT_BAND = 10;
 
 const bandOf = (shown: number) => Math.floor(shown / THREAT_BAND);
+
+const BAND = 'threat-band:';
+
+/**
+ * A notice that has stopped the game, kept as `threat-band:<power>:<notice>:<band>:<day>`: the
+ * highest band a stop of it showed, and the day of its last stop. While it stands, the notice's
+ * reminders, its climbs within that band and the line before its guards lapse run the game on.
+ */
+interface Stopped {
+  readonly band: number;
+  readonly day: number;
+}
+
+function stoppedOf(
+  remembered: ReadonlySet<string>,
+  faction: string,
+  since: number,
+): Stopped | undefined {
+  const prefix = `${BAND}${faction}:${since}:`;
+  for (const key of remembered) {
+    if (!key.startsWith(prefix)) continue;
+    const [band = '', day = ''] = key.slice(prefix.length).split(':');
+    return { band: Number(band), day: Number(day) };
+  }
+  return undefined;
+}
+
+function forgetStopped(remembered: Set<string>, faction: string) {
+  const prefix = `${BAND}${faction}:`;
+  for (const key of remembered) if (key.startsWith(prefix)) remembered.delete(key);
+}
+
+function keepStopped(
+  remembered: Set<string>,
+  faction: string,
+  since: number,
+  shown: number,
+  day: number,
+) {
+  const band = Math.max(stoppedOf(remembered, faction, since)?.band ?? 0, bandOf(shown));
+  forgetStopped(remembered, faction);
+  remembered.add(`${BAND}${faction}:${since}:${band}:${day}`);
+}
 
 const frontOf = (threat: Threat) => (threat.pressed ? 'field' : threat.front);
 
@@ -239,6 +292,10 @@ export function threatNewsOfDay(
     climb: Stop | undefined;
     /** The first day the power may declare on its notice. */
     named: number;
+    /** The first day of its notice. */
+    since: number;
+    /** For a line that runs on because a stop of its notice told it, that notice's stop. */
+    quietly: Stopped | undefined;
   }[] = [];
   const bands: { power: FactionId; city: CityId; men: number; threat: Threat; from: string }[] = [];
   const ahead: {
@@ -258,6 +315,7 @@ export function threatNewsOfDay(
     if (areAtWar(after, power.id, player) || truceBetween(after, power.id, player)) {
       forget(remembered, power.id);
       forgetStop(remembered, power.id);
+      forgetStopped(remembered, power.id);
       forgetGuardStop(remembered, power.id);
       continue;
     }
@@ -266,14 +324,11 @@ export function threatNewsOfDay(
     const lapsed = bandsStoppedCounting(before, after, world, power.id);
     if (lapsed)
       bands.push({ power: power.id, ...lapsed, from: mayDeclare(before, power.noticeSince) });
-    const stop = stopOf(remembered, power.id);
-    // After the stop of its notice, a power's later lines run the game on, but for a climb to a new band.
-    const stoppedNotice = stop !== undefined && stop.day >= power.noticeSince;
+    const quiet = stoppedOf(remembered, power.id, power.noticeSince);
     const soon = bandsStopSoon(after, world, power.id, remembered);
     if (soon) {
       const free = soon.bare >= NOTICE_SHARE && power.noticeSince + NOTICE_DAYS <= soon.on;
-      const stops =
-        free && !stoppedNotice && aheadStops(remembered, power.id, soon.bare, before.day);
+      const stops = free && !quiet && aheadStops(remembered, power.id, soon.bare, before.day);
       if (stops && stopping) {
         forgetGuardStop(remembered, power.id);
         remembered.add(`${GUARD_STOP}${power.id}:${before.day}:${points(soon.bare)}`);
@@ -285,6 +340,7 @@ export function threatNewsOfDay(
       freed.push({ power: power.id, ...ended, from: mayDeclare(before, power.noticeSince) });
     if (before.day - power.noticeSince + 1 < THREAT_STAND_DAYS) continue;
     const told = last !== undefined && last >= power.noticeSince;
+    const stop = stopOf(remembered, power.id);
     // Before the day its stop named, the power may not declare, so a climb the player can still answer in time runs the game on.
     const runsOn = (threat: Threat) =>
       stop?.named !== undefined &&
@@ -294,7 +350,8 @@ export function threatNewsOfDay(
     const climbing = (threat: Threat | undefined) =>
       climbs && told && stopping && stop !== undefined && threat !== undefined
         ? points(threat.readiness) - stop.share >= THREAT_SPARE_RISE &&
-          bandOf(points(threat.readiness)) > bandOf(stop.covered)
+          points(threat.readiness) > stop.covered &&
+          (!runsOn(threat) || points(threat.readiness) - stop.covered >= THREAT_SPARE_RISE)
         : false;
     const due =
       told && before.day - Math.max(last, power.noticeSince + NOTICE_DAYS) >= THREAT_REMIND_DAYS;
@@ -309,6 +366,13 @@ export function threatNewsOfDay(
     const climb = !due && climbing(threat) ? stop : undefined;
     const ranOn = climb !== undefined && runsOn(threat);
     if (ranOn) coverStop(remembered, power.id, points(threat.readiness));
+    // Once its notice has stopped the game, its reminders and its climbs within the band a stop showed run the game on.
+    const quietly =
+      !ranOn &&
+      quiet !== undefined &&
+      (climb ? bandOf(points(threat.readiness)) <= quiet.band : reminder)
+        ? quiet
+        : undefined;
     forget(remembered, power.id);
     remembered.add(`${prefixOf(power.id)}${before.day}`);
     warned.push({
@@ -320,15 +384,15 @@ export function threatNewsOfDay(
       told: reminder ? last : undefined,
       climb,
       named: power.noticeSince + NOTICE_DAYS,
-      // A reminder of a notice whose first warning ran the game on stops it, so every notice stops the game once.
+      since: power.noticeSince,
+      quietly,
+      // A reminder says war may now come any day, so it stops the game unless a stop of its notice told it.
       spared: ranOn
         ? climb
-        : climb
-          ? undefined
+        : quietly
+          ? stop
           : reminder
-            ? stoppedNotice
-              ? stop
-              : undefined
+            ? undefined
             : sparedBy(
                 remembered,
                 power.id,
@@ -347,8 +411,10 @@ export function threatNewsOfDay(
   // One line tells the day's powers, so it stops for all of them or for none.
   const stops = warned.some((w) => w.spared === undefined);
   // A stop the Game menu turned off is no stop the player answered, so it spares nothing later.
-  if (stops && stopping)
+  // A line that runs on because its notice stopped the game keeps its stop as the stop it was before, so later lines read as they did.
+  if (stopping)
     for (const w of warned) {
+      if (!stops && w.quietly === undefined) continue;
       forgetStop(remembered, w.power);
       const shown = points(w.threat.readiness);
       remembered.add(
@@ -358,9 +424,11 @@ export function threatNewsOfDay(
           front: frontOf(w.threat),
           covered: shown,
           named: w.named,
+          quiet: !stops,
         }),
       );
-      const freedTo = freedShare(after, world, w.power, w.threat);
+      if (stops) keepStopped(remembered, w.power, w.since, shown, before.day);
+      const freedTo = stops ? freedShare(after, world, w.power, w.threat) : undefined;
       if (freedTo !== undefined)
         remembered.add(
           `${HELD}${w.power}:${before.day}:${points(freedTo)}:${w.threat.heldBy.join(',')}`,
@@ -392,7 +460,7 @@ export function threatNewsOfDay(
       ? `${folded}${
           first.climb
             ? // A climb repeats a stop the player read whole, so it says least of the warnings that stop.
-              `${first.name} has climbed to ${share(first.threat.readiness)} ${near(after, first.threat)}, from ${first.climb.share}% at its last stop on ${dateText(first.climb.day)}, and may declare ${first.from}.`
+              `${first.name} has climbed to ${share(first.threat.readiness)} ${near(after, first.threat)}, from ${lastText(first.climb)}, and may declare ${first.from}.`
             : first.told === undefined
               ? `${first.name} could soon declare war on you: it has ${share(first.threat.readiness)} of the strength it needs ${first.threat.pressed ? weighed(after, first.threat) : near(after, first.threat)}, and may declare ${first.from}${holds}.${sailsText(after, world, first.power, first.threat)}`
               : `${first.name} still stands near war, as warned on ${dateText(first.told)}: ${share(first.threat.readiness)} ${first.threat.pressed ? weighed(after, first.threat) : near(after, first.threat)}, and it may declare ${first.from}${holds}.`
@@ -656,20 +724,23 @@ function ranOnText(
     climb: Stop | undefined;
     told: number | undefined;
     named: number;
+    quietly: Stopped | undefined;
   }[],
 ): string {
   const [one, ...others] = spared;
   if (!one) return '';
   // Each power's day of war and stop would not fit the corner, so the At peace rows give them.
   if (others.length > 0)
-    return `${listed(spared.map((w) => w.name))} could soon declare war on you, with ${listed(spared.map((w) => share(w.threat.readiness)))} of the strength each needs. The game ran on: ${spared.some((w) => w.climb) ? 'none may declare before the day its last stop named' : spared.some((w) => w.told !== undefined) ? 'each has stopped the game for its threat already' : `none stands ${THREAT_SPARE_RISE} points above its last stop`}. See At peace in Wars.`;
+    return `${listed(spared.map((w) => w.name))} could soon declare war on you, with ${listed(spared.map((w) => share(w.threat.readiness)))} of the strength each needs. The game ran on: ${spared.some((w) => w.climb && !w.quietly) ? 'none may declare before the day its last stop named' : spared.some((w) => w.quietly) ? 'each has stopped the game for its threat already' : `none stands ${THREAT_SPARE_RISE} points above its last stop`}. See At peace in Wars.`;
+  if (one.quietly && one.climb)
+    return `${one.name} has climbed to ${share(one.threat.readiness)} ${near(state, one.threat)}, from ${lastText(one.climb)}. The game ran on: it stopped for ${one.quietly.band * THREAT_BAND}% or more on ${dateText(one.quietly.day)}. See At peace in Wars.`;
+  if (one.quietly)
+    return `${one.name} still stands near war, as warned on ${dateText(one.told ?? one.quietly.day)}: ${share(one.threat.readiness)} ${near(state, one.threat)}, and it may declare ${one.from} if it holds it. The game ran on: it stopped for this threat on ${dateText(one.quietly.day)}. See At peace in Wars.`;
   if (one.climb)
-    return `${one.name} has climbed to ${share(one.threat.readiness)} ${near(state, one.threat)}, from ${one.climb.share}% at its last stop on ${dateText(one.climb.day)}. The game ran on: it may declare ${one.from}${one.climb.named === one.named ? ', as that stop said' : ''}. See At peace in Wars.`;
-  if (one.told !== undefined)
-    return `${one.name} still stands near war, as warned on ${dateText(one.told)}: ${share(one.threat.readiness)} ${near(state, one.threat)}, and it may declare ${one.from} if it holds it. The game ran on: it stopped for this threat on ${dateText(one.stop.day)}. See At peace in Wars.`;
+    return `${one.name} has climbed to ${share(one.threat.readiness)} ${near(state, one.threat)}, from ${lastText(one.climb)}. The game ran on: it may declare ${one.from}${one.climb.named === one.named ? ', as that stop said' : ''}. See At peace in Wars.`;
   const rise = points(one.threat.readiness) - one.stop.share;
   const higher = rise > 0 ? `only ${rise} ${rise === 1 ? 'point' : 'points'} higher` : 'no higher';
-  return `${one.name} could soon declare war on you: ${share(one.threat.readiness)} of the strength it needs ${near(state, one.threat)}, ${one.from}. The game ran on: its stop on ${dateText(one.stop.day)} was at ${one.stop.share}%, and it stands ${higher}. See At peace in Wars.`;
+  return `${one.name} could soon declare war on you: ${share(one.threat.readiness)} of the strength it needs ${near(state, one.threat)}, ${one.from}. The game ran on: its ${one.stop.quiet ? 'last line' : 'stop'} on ${dateText(one.stop.day)} was at ${one.stop.share}%, and it stands ${higher}. See At peace in Wars.`;
 }
 
 /**
