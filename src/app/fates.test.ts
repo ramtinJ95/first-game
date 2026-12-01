@@ -14,6 +14,8 @@ import { tick } from '../sim/tick.ts';
 import { buildWorld } from '../sim/world/world.ts';
 import { cityBalance } from '../ui/describe.ts';
 import { fullDefences } from '../sim/systems/sieges.ts';
+import { notice } from '../sim/systems/notice.ts';
+import { SYSTEMS } from '../sim/systems.ts';
 import { dailyText, fateChoices, holdText, type FateChoice } from './fates.ts';
 
 const map = parseMap(mapData);
@@ -34,9 +36,12 @@ function mediolanumFalls(): GameState {
   return tick(state, [], world).state;
 }
 
+/** The day less the AI's notice, its costliest system here, which no fate's yield reads. */
+const DAY = SYSTEMS.filter((system) => system !== notice);
+
 function play(state: GameState, choice: FateChoice, days: number): GameState {
-  let current = tick(state, choice.order ? [choice.order] : [], world).state;
-  for (let i = 1; i < days; i++) current = tick(current, [], world).state;
+  let current = tick(state, choice.order ? [choice.order] : [], world, DAY).state;
+  for (let i = 1; i < days; i++) current = tick(current, [], world, DAY).state;
   return current;
 }
 

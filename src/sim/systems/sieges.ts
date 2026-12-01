@@ -132,10 +132,11 @@ function liftSieges(state: GameState) {
 }
 
 function beginSieges(state: GameState) {
+  const cities = sortedValues(state.cities);
   for (const army of sortedValues(state.armies)) {
     const { activity } = army;
     if (activity.kind !== 'idle' || !canBesiege(state, army)) continue;
-    const city = nearestEnemyCity(state, army, activity.position);
+    const city = nearestEnemyCity(state, cities, army, activity.position);
     if (!city) continue;
     let siege = siegeAt(state, city);
     if (!siege) {
@@ -148,12 +149,17 @@ function beginSieges(state: GameState) {
   }
 }
 
-function nearestEnemyCity(state: GameState, army: Army, from: MapPoint): City | undefined {
+function nearestEnemyCity(
+  state: GameState,
+  cities: readonly City[],
+  army: Army,
+  from: MapPoint,
+): City | undefined {
   let best: City | undefined;
-  for (const city of sortedValues(state.cities)) {
-    if (!areAtWar(state, army.owner, city.owner)) continue;
+  for (const city of cities) {
     const d = distance(from, city.position);
-    if (d <= SIEGE_DISTANCE && (!best || d < distance(from, best.position))) best = city;
+    if (d > SIEGE_DISTANCE || !areAtWar(state, army.owner, city.owner)) continue;
+    if (!best || d < distance(from, best.position)) best = city;
   }
   return best;
 }

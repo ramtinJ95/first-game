@@ -277,9 +277,10 @@ function startBattles(state: GameState) {
     let nearest: (typeof free)[number] | undefined;
     let nearestDistance = ENGAGEMENT_DISTANCE;
     for (const b of free) {
-      if (taken.has(b.army.id) || !areAtWar(state, a.army.owner, b.army.owner)) continue;
+      if (taken.has(b.army.id)) continue;
       const d = distance(a.position, b.position);
-      if (d <= nearestDistance && (!nearest || d < nearestDistance)) {
+      if (d > nearestDistance || !areAtWar(state, a.army.owner, b.army.owner)) continue;
+      if (!nearest || d < nearestDistance) {
         nearest = b;
         nearestDistance = d;
       }
