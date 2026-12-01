@@ -113,6 +113,7 @@ describe('a great power declares on the player only after it has stood on notice
 
   test('men who muster after the first day war may come still lower a notice the power holds', () => {
     let state = ready('pressure');
+    men(state, carthage, 3300);
     men(state, rome, 2550);
     for (let day = 0; day < NOTICE_DAYS; day++) state = tick(state, [], world).state;
     // Past its first day of war, the power holds its notice below the full strength it needs, so it may not declare.

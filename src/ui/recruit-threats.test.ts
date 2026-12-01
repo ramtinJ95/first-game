@@ -12,7 +12,8 @@ import type { GameState } from '../sim/state/game-state.ts';
 import { newWar, warKey } from '../sim/state/war.ts';
 import { limitsOf } from '../sim/systems/economy.ts';
 import { tick } from '../sim/tick.ts';
-import { troopsFor, type Troop } from '../sim/troops.ts';
+import { RIVAL_ODDS } from '../sim/ai/thresholds.ts';
+import { TROOPS, troopsFor, type Troop } from '../sim/troops.ts';
 import { buildWorld } from '../sim/world/world.ts';
 import { share } from '../app/threat-news.ts';
 import { recruitThreats } from './recruit-threats.ts';
@@ -61,6 +62,15 @@ function game(men: number, since: number | null = 0): GameState {
   punic.noticeSince = since as Day | null;
   return state;
 }
+
+const perMan = (troop: Troop) => Math.sqrt(TROOPS[troop].attack * TROOPS[troop].defence);
+/** The strength of the 300 Light cavalry a new game gives Carthage beside its spearmen, in spearmen. */
+const CAVALRY = (300 * perMan('lightCavalry')) / perMan('spearmen');
+/**
+ * The spearmen that give Carthage the share the given spearmen gave it when a power needed 1.2
+ * times a rival great power's strength: the cases were measured before RIVAL_ODDS fell to 1.
+ */
+const measured = (men: number) => Math.round(((men + CAVALRY) * RIVAL_ODDS) / 1.2 - CAVALRY);
 
 const cityOf = (state: GameState, id: string) => {
   const city = state.cities[id as CityId];
@@ -123,14 +133,14 @@ describe('what a troop does to a threat, on its recruit card', () => {
   });
 
   test('says whether a troop leaves the power at 80% or more, from its named day, or takes it below', () => {
-    const strong = game(9000);
+    const strong = game(measured(9000));
     const [held] = recruitThreats(strong, [], cityOf(strong, 'roma'), world, ['skirmishers']).get(
       'skirmishers',
     ) ?? [undefined];
     expect(held?.text).toMatch(
       /, still at 80% or more, so it may still declare from Year 1, day 30$/,
     );
-    const weak = game(5300);
+    const weak = game(measured(5300));
     const [answer] = recruitThreats(weak, [], cityOf(weak, 'roma'), world, ['spearmen']).get(
       'spearmen',
     ) ?? [undefined];
@@ -140,7 +150,7 @@ describe('what a troop does to a threat, on its recruit card', () => {
   });
 
   test('men that muster on or after the first day of war are said to come too late', () => {
-    const state = game(5300, -20);
+    const state = game(measured(5300), -20);
     const [late] = recruitThreats(state, [], cityOf(state, 'roma'), world, ['spearmen']).get(
       'spearmen',
     ) ?? [undefined];
@@ -150,7 +160,7 @@ describe('what a troop does to a threat, on its recruit card', () => {
   });
 
   test('a power not yet on notice comes on notice the day the order is played, so men who muster 30 days later come too late', () => {
-    const state = game(5300, null);
+    const state = game(measured(5300), null);
     const [late] = recruitThreats(state, [], cityOf(state, 'roma'), world, ['heavyCavalry']).get(
       'heavyCavalry',
     ) ?? [undefined];
@@ -215,7 +225,7 @@ describe('what a troop does to a threat, on its recruit card', () => {
   });
 
   test("the tester's day 217: a fall that comes without the troop is said to come with or without it, on every card", () => {
-    const state = game(5300, -20);
+    const state = game(measured(5300), -20);
     cityOf(state, 'roma').recruits.push({ troop: 'spearmen', readyOn: 2 as Day });
     let alone = state;
     while (alone.factions[carthage]?.noticeSince === -20 && alone.day <= 10)
@@ -259,7 +269,7 @@ describe('what a troop does to a threat, on its recruit card', () => {
   });
 
   test('a notice that a falling treasury ends before the named day is not said to give war that day', () => {
-    const state = game(5170, -20);
+    const state = game(measured(5170), -20);
     const endings: Troop[] = [];
     for (const troop of ALL) {
       const [card] = recruitThreats(state, [], cityOf(state, 'roma'), world, [troop]).get(

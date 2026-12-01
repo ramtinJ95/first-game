@@ -5,7 +5,7 @@ import { changeCityOwner } from '../cities.ts';
 import { landPath } from '../march.ts';
 import { newGame } from '../new-game.ts';
 import { SIEGE_DISTANCE } from '../systems/sieges.ts';
-import { LEADER_SHARE, REMNANT_MEN } from './thresholds.ts';
+import { COALITION_ODDS, LEADER_SHARE, REMNANT_MEN, RIVAL_ODDS } from './thresholds.ts';
 import { executeOrder, type Order } from '../orders/orders.ts';
 import { removeRecord } from '../records.ts';
 import { expectConsistent } from '../references.ts';
@@ -347,6 +347,17 @@ describe('the strength a war holds back', () => {
       executeOrder(state, { kind: 'declareWar', faction: rome, against: enemy.owner }, world),
     ).toBeUndefined();
     addArmy(state, rome, 6000, roma.position);
+    const rival = (owner: FactionId) =>
+      owner !== rome && state.factions[owner]?.kind === 'greatPower';
+    for (const city of Object.values(state.cities))
+      if (rival(city.owner)) city.garrison = Math.round(1.2 * city.garrison);
+    for (const army of Object.values(state.armies)) {
+      if (!rival(army.owner)) continue;
+      for (const id of army.formations) {
+        const formation = state.formations[id];
+        if (formation) formation.men = Math.round(1.2 * formation.men);
+      }
+    }
     const declared = decideOrders(state, world, rome).flatMap((order) =>
       order.kind === 'declareWar' ? [state.factions[order.against]?.kind] : [],
     );
@@ -414,7 +425,9 @@ describe('the leader', () => {
     addArmy(
       state,
       carthage,
-      Math.ceil(front.garrison / (Math.sqrt(1.2) * 1.045)),
+      Math.ceil(
+        (front.garrison * Math.sqrt(COALITION_ODDS * RIVAL_ODDS)) / (Math.sqrt(1.2) * 1.045),
+      ),
       carthago.position,
     );
     return state;

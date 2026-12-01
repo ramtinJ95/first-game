@@ -14,7 +14,8 @@ import { warKey } from '../sim/state/war.ts';
 import { limitsOf } from '../sim/systems/economy.ts';
 import { buildWorld } from '../sim/world/world.ts';
 import { GUARD_DAYS } from '../sim/guards.ts';
-import { STAY_HOME_PER_YEAR } from '../sim/ai/thresholds.ts';
+import { RIVAL_ODDS, STAY_HOME_PER_YEAR } from '../sim/ai/thresholds.ts';
+import { TROOPS, type Troop } from '../sim/troops.ts';
 import { cityGuards, guardsLine, weighedLine } from './guards-text.ts';
 
 const carthage = 'carthage' as FactionId;
@@ -29,6 +30,15 @@ const WEST = [
   'numantia',
   'burdigala',
 ] as CityId[];
+
+const perMan = (troop: Troop) => Math.sqrt(TROOPS[troop].attack * TROOPS[troop].defence);
+/** The strength of the 300 Light cavalry a new game gives Carthage beside its spearmen, in spearmen. */
+const CAVALRY = (300 * perMan('lightCavalry')) / perMan('spearmen');
+/**
+ * The spearmen that give Carthage the share the given spearmen gave it when a power needed 1.2
+ * times a rival great power's strength: the cases were measured before RIVAL_ODDS fell to 1.
+ */
+const measured = (men: number) => Math.round(((men + CAVALRY) * RIVAL_ODDS) / 1.2 - CAVALRY);
 
 const world = fixtureWorld();
 const hire: Order = { kind: 'hireGuards', faction: f.rome, city: f.roma };
@@ -85,7 +95,7 @@ describe('the threat a hire answers', () => {
         };
     for (const army of Object.values(state.armies)) {
       const spearmen = state.formations[army.formations[0] as never];
-      if (spearmen && army.owner === carthage) spearmen.men = 6500;
+      if (spearmen && army.owner === carthage) spearmen.men = measured(6500);
       if (spearmen && army.owner === f.rome) spearmen.men = 4000;
     }
     const rome = state.factions[f.rome];
@@ -148,6 +158,12 @@ describe('a band that does not take a power off notice', () => {
     return city;
   };
   const hireAtRoma: Order = { kind: 'hireGuards', faction: f.rome, city: 'roma' as CityId };
+  /**
+   * Men that raise Roma's strength about as far as RIVAL_ODDS's fall from 1.2 raised Carthage's
+   * odds, while its pressure on the field armies stays: a case whose share falls from the odds at
+   * Roma to that pressure falls there at the band it did before.
+   */
+  const ODDS_WALLS = 2000;
   const afterHire = (state: GameState) => {
     const hired = structuredClone(state);
     executeOrder(hired, hireAtRoma, atlas);
@@ -155,7 +171,7 @@ describe('a band that does not take a power off notice', () => {
   };
 
   it('says, before and after the hire, that the power may still declare from its named day', () => {
-    const state = carthageAt(6000);
+    const state = carthageAt(measured(6000));
     expect(warReadiness(state, atlas, carthage, f.rome)?.readiness).toBeGreaterThanOrEqual(1);
     expect(cityGuards(state, [], roma(state), atlas).hire.threats).toEqual([
       'Carthage 100% of the strength it needs to declare war, still at 80% or more, so it may still declare from Year 1, day 110. One more band, counted until Year 1, day 190, takes it to 88%; 2 bands, 4,000 gold, take it to 78%, below 80%, so it may not declare until it has stood at 80% for 30 days.',
@@ -167,6 +183,7 @@ describe('a band that does not take a power off notice', () => {
 
   it('reckons the band you hired on the gold you hold, not the gold one more band would need', () => {
     const state = carthageAt(6360);
+    roma(state).garrison += ODDS_WALLS;
     const rome = state.factions[f.rome];
     if (!rome) throw new Error('no Rome');
     rome.stores.gold = 3000;
@@ -195,7 +212,7 @@ describe('a band that does not take a power off notice', () => {
   });
 
   it('calls a share that rounds up to 80% but is below it just under 80%', () => {
-    const state = carthageAt(5400);
+    const state = carthageAt(measured(5400));
     const [line] = cityGuards(state, [], roma(state), atlas).hire.threats;
     expect(line).toContain(
       'takes it to just under 80%, so it may not declare until it has stood at 80% for 30 days.',
@@ -233,6 +250,7 @@ describe('a band that does not take a power off notice', () => {
 
   it('says no lower when the bands a city may still hire leave the share where one more takes it', () => {
     const state = carthageAt(8000);
+    roma(state).garrison += ODDS_WALLS;
     expect(cityGuards(state, [hireAtRoma, hireAtRoma], roma(state), atlas).hire.threats).toEqual([
       expect.stringMatching(
         /^Carthage, with the 2 bands you hired: .* One more band, counted until Year 1, day 190, takes it to (\d+)%, and all 4 bands Roma may still hire, 8,000 gold, take it no lower: guards alone cannot take it below 80%\.$/,
@@ -273,7 +291,7 @@ describe('a band that does not take a power off notice', () => {
   });
 
   it('writes a share just under 80% the same way before and after the hire', () => {
-    const state = carthageAt(5400);
+    const state = carthageAt(measured(5400));
     const [before] = cityGuards(state, [], roma(state), atlas).hire.threats;
     expect(before).toContain('takes it to just under 80%');
     const [after] = cityGuards(state, [hireAtRoma], roma(state), atlas).hire.threats;
@@ -283,7 +301,7 @@ describe('a band that does not take a power off notice', () => {
   });
 
   it('says one band that is enough takes it below 80%, and keeps the arrow once it stands below', () => {
-    const state = carthageAt(5300);
+    const state = carthageAt(measured(5300));
     expect(cityGuards(state, [], roma(state), atlas).hire.threats).toEqual([
       'Carthage 90% of the strength it needs to declare war. One more band, counted until Year 1, day 190, takes it to 78%, below 80%, so it may not declare until it has stood at 80% for 30 days.',
     ]);
@@ -338,7 +356,7 @@ describe('a power the guards at its front turn to the field armies', () => {
       if (city.owner === romans.id) city.garrison = 80_000;
     const capua = state.cities['capua' as CityId];
     if (!capua) throw new Error('no Capua');
-    capua.garrison = 800;
+    capua.garrison = 1290;
     const warned = warReadiness(state, realWorld, carthage, romans.id);
     if (!warned || warned.pressed || warned.front !== capua.id)
       throw new Error('Carthage does not weigh Capua');

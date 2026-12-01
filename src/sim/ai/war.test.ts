@@ -44,10 +44,19 @@ function spearmenOf(state: GameState, owner: FactionId) {
 }
 
 /**
- * Carthage with 6,500 spearmen, grown by the cities WEST names when `grown`, and in a
- * truce with every minor, beside a Rome of 4,000 spearmen whose treasury is full or empty.
+ * Carthage with `carthaginians` spearmen, 6,500 unless named, grown by the cities WEST names
+ * when `grown`, and in a truce with every minor, beside a Rome of 4,000 spearmen whose
+ * treasury is full or empty.
  */
-function carthageAndRome({ grown, full }: { grown: boolean; full: boolean }): GameState {
+function carthageAndRome({
+  grown,
+  full,
+  carthaginians = 6500,
+}: {
+  grown: boolean;
+  full: boolean;
+  carthaginians?: number;
+}): GameState {
   const state = newGame(map, { seed: 1, player: 'rome' });
   if (grown) for (const id of WEST) changeCityOwner(state, id, carthage);
   for (const faction of Object.values(state.factions))
@@ -56,7 +65,7 @@ function carthageAndRome({ grown, full }: { grown: boolean; full: boolean }): Ga
         since: state.day,
         endsOn: (state.day + 365) as Day,
       };
-  spearmenOf(state, carthage).men = 6500;
+  spearmenOf(state, carthage).men = carthaginians;
   spearmenOf(state, rome).men = 4000;
   const romans = state.factions[rome];
   if (!romans) throw new Error('no Rome');
@@ -67,6 +76,17 @@ function carthageAndRome({ grown, full }: { grown: boolean; full: boolean }): Ga
 
 const declarations = (state: GameState) =>
   decideOrders(state, world, carthage).filter((order) => order.kind === 'declareWar');
+
+describe('the odds a power needs against a rival great power', () => {
+  test('are no more than even: Carthage declares on Rome at odds of about 1.1, which once held it back', () => {
+    const state = carthageAndRome({ grown: false, full: false, carthaginians: 5400 });
+    const readiness = warReadiness(state, world, carthage, rome)?.readiness ?? 0;
+    expect(readiness).toBeGreaterThan(1);
+    expect(readiness).toBeLessThan(1.2);
+    expect(declarations(state)).toEqual([{ kind: 'declareWar', faction: carthage, against: rome }]);
+    expectConsistent(state);
+  });
+});
 
 describe('a rival great power with a full treasury', () => {
   test('draws a war from a power that has grown, at odds it would not take against an empty treasury', () => {
@@ -250,9 +270,10 @@ describe('how near a power stands to war', () => {
 });
 
 describe('guards a great power weighs before it declares', () => {
+  const unguarded = () => carthageAndRome({ grown: true, full: true, carthaginians: 5400 });
   /** The full state with its front city's walls held by `bands` bands hired `ago` days before. */
   function guarded(bands: number, ago: number): { state: GameState; front: CityId } {
-    const state = carthageAndRome({ grown: true, full: true });
+    const state = unguarded();
     const front = warReadiness(state, world, carthage, rome)?.front;
     const city = front && state.cities[front];
     if (!city) throw new Error('no front city');
@@ -265,7 +286,7 @@ describe('guards a great power weighs before it declares', () => {
 
   test(`count for their first ${GUARD_DETER_DAYS} days, and hold back the war while they do`, () => {
     const { state, front } = guarded(3, 0);
-    const open = carthageAndRome({ grown: true, full: true });
+    const open = unguarded();
     expect(declarations(open)).toEqual([{ kind: 'declareWar', faction: carthage, against: rome }]);
     expect(warReadiness(state, world, carthage, rome)?.front).toBe(front);
     expect(warReadiness(state, world, carthage, rome)?.readiness ?? 0).toBeLessThan(
@@ -277,7 +298,7 @@ describe('guards a great power weighs before it declares', () => {
 
   test(`count for nothing after ${GUARD_DETER_DAYS} days, though they still stand on the walls`, () => {
     const { state } = guarded(3, GUARD_DETER_DAYS);
-    const open = carthageAndRome({ grown: true, full: true });
+    const open = unguarded();
     expect(warReadiness(state, world, carthage, rome)?.readiness).toBeCloseTo(
       warReadiness(open, world, carthage, rome)?.readiness ?? 0,
     );

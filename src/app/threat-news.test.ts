@@ -14,13 +14,19 @@ import { parseMap } from '../sim/map.ts';
 import { newGame } from '../sim/new-game.ts';
 import { executeOrder } from '../sim/orders/orders.ts';
 import { tick } from '../sim/tick.ts';
+import { TROOPS, type Troop } from '../sim/troops.ts';
 import type { Day } from '../sim/state/day.ts';
 import type { GameState } from '../sim/state/game-state.ts';
 import { newWar, warKey } from '../sim/state/war.ts';
 import { limitsOf } from '../sim/systems/economy.ts';
 import { buildWorld } from '../sim/world/world.ts';
 import { dateText } from './names.ts';
-import { NOTICE_DAYS, STAY_HOME_CAP, STAY_HOME_PER_YEAR } from '../sim/ai/thresholds.ts';
+import {
+  NOTICE_DAYS,
+  RIVAL_ODDS,
+  STAY_HOME_CAP,
+  STAY_HOME_PER_YEAR,
+} from '../sim/ai/thresholds.ts';
 import { GUARD_BAND, GUARD_DAYS, GUARD_DETER_DAYS } from '../sim/guards.ts';
 import { notice } from '../sim/systems/notice.ts';
 import { recruitThreats, trainingThreats } from '../ui/recruit-threats.ts';
@@ -104,6 +110,19 @@ function game(men: number, gold: 'full' | 'empty', day = 0): GameState {
 const beforeStaying = (men: number, day: number) =>
   Math.round(men * (1 - Math.min(STAY_HOME_CAP, (day / 365) * STAY_HOME_PER_YEAR)));
 
+const perMan = (troop: Troop) => Math.sqrt(TROOPS[troop].attack * TROOPS[troop].defence);
+/** The strength of the 300 Light cavalry beside Carthage's spearmen in `game`, in spearmen. */
+const CAVALRY = (300 * perMan('lightCavalry')) / perMan('spearmen');
+
+/**
+ * The spearmen, beside `cavalry`, that give Carthage the share the given spearmen gave it when a
+ * power needed 1.2 times a rival great power's strength: the cases were measured before
+ * RIVAL_ODDS fell to 1. An army that a war holds back from Carthage's strength is scaled alike,
+ * with no cavalry.
+ */
+const measured = (men: number, cavalry = CAVALRY) =>
+  Math.round(((men + cavalry) * RIVAL_ODDS) / 1.2 - cavalry);
+
 /** The state with Rome's Canals and Reservoirs gone: its 4,000 men eat more than its land grows. */
 function starving(state: GameState): GameState {
   for (const city of Object.values(state.cities))
@@ -182,11 +201,11 @@ describe('a power on notice that climbs, and guards that stop counting', () => {
 
   test("a climb before the day its last stop named runs the game on in a line, as round fifteen's Macedon on day 227 should have", () => {
     const told = new Set<string>();
-    const stopped = onNoticeFrom91(6500, 97);
+    const stopped = onNoticeFrom91(measured(6500), 97);
     const [stop] = threatNewsOfDay(stopped, stopped, world, told);
     expect(stop?.pause).toEqual({ kind: 'warThreat' });
     expect(stop?.text).toContain('may declare from Year 1, day 121');
-    const climbed = onNoticeFrom91(7300, 106);
+    const climbed = onNoticeFrom91(measured(7300), 106);
     expect(shareOf(climbed) - shareOf(stopped)).toBeGreaterThanOrEqual(6);
     const news = threatNewsOfDay(climbed, climbed, world, told);
     expect(news.map((alert) => [alert.text, alert.pause])).toEqual([
@@ -195,12 +214,12 @@ describe('a power on notice that climbs, and guards that stop counting', () => {
         undefined,
       ],
     ]);
-    const next = onNoticeFrom91(7300, 107);
+    const next = onNoticeFrom91(measured(7300), 107);
     expect(threatNewsOfDay(next, next, world, told)).toEqual([]);
   });
 
   test('a run-on climb of a later notice names its own day, not the day the stop named', () => {
-    const climbed = onNoticeFrom91(7300, 112);
+    const climbed = onNoticeFrom91(measured(7300), 112);
     const punic = climbed.factions[carthage];
     if (!punic) throw new Error('no Carthage');
     punic.noticeSince = 100 as Day;
@@ -225,9 +244,9 @@ describe('a power on notice that climbs, and guards that stop counting', () => {
 
   test('a climb to 100% before the named day still stops the game', () => {
     const told = new Set<string>();
-    const stopped = onNoticeFrom91(6500, 97);
+    const stopped = onNoticeFrom91(measured(6500), 97);
     threatNewsOfDay(stopped, stopped, world, told);
-    const full = onNoticeFrom91(8000, 106);
+    const full = onNoticeFrom91(measured(8000), 106);
     expect(shareOf(full)).toBe(100);
     const [climb] = threatNewsOfDay(full, full, world, told);
     expect(climb?.pause).toEqual({ kind: 'warThreat' });
@@ -238,9 +257,9 @@ describe('a power on notice that climbs, and guards that stop counting', () => {
 
   test('a climb on or after the named day, when it may declare any day now, still stops the game', () => {
     const told = new Set<string>();
-    const stopped = onNoticeFrom91(6500, 97);
+    const stopped = onNoticeFrom91(measured(6500), 97);
     threatNewsOfDay(stopped, stopped, world, told);
-    const climbed = onNoticeFrom91(7300, 121);
+    const climbed = onNoticeFrom91(measured(7300), 121);
     const [climb] = threatNewsOfDay(climbed, climbed, world, told);
     expect(climb?.pause).toEqual({ kind: 'warThreat' });
     expect(climb?.text).toMatch(
@@ -359,7 +378,7 @@ describe('a power on notice that climbs, and guards that stop counting', () => {
   });
 
   test('runs the game on ten days ahead when the power would then stand below 80%, or not yet be free to declare', () => {
-    const below = standing(4300, 100, 2, 111 - GUARD_DETER_DAYS);
+    const below = standing(measured(4300), 100, 2, 111 - GUARD_DETER_DAYS);
     const low = structuredClone(below.after);
     const walls = low.cities['roma' as CityId];
     if (!walls) throw new Error('no Roma');
@@ -375,7 +394,7 @@ describe('a power on notice that climbs, and guards that stop counting', () => {
     expect(lowLine).toMatchObject({ kind: 'guardsStopSoon' });
     expect(lowLine?.pause).toBeUndefined();
 
-    const early = standing(5300, 100, 2, 111 - GUARD_DETER_DAYS);
+    const early = standing(measured(5300), 100, 2, 111 - GUARD_DETER_DAYS);
     const punic = early.after.factions[carthage];
     if (!punic) throw new Error('no Carthage');
     punic.noticeSince = 85 as Day;
@@ -393,9 +412,9 @@ describe('a power on notice that climbs, and guards that stop counting', () => {
       );
     };
     const told = new Set(['threat:carthage:70']);
-    expect(lineOn(100, 5300, told)?.pause).toEqual({ kind: 'warThreat' });
-    expect(lineOn(110, 5300, told)?.pause).toBeUndefined();
-    expect(lineOn(120, 7000, told)?.pause).toEqual({ kind: 'warThreat' });
+    expect(lineOn(100, measured(5300), told)?.pause).toEqual({ kind: 'warThreat' });
+    expect(lineOn(110, measured(5300), told)?.pause).toBeUndefined();
+    expect(lineOn(120, measured(7000), told)?.pause).toEqual({ kind: 'warThreat' });
   });
 
   test('a stop ten days ahead that the Game menu turned off spares nothing later', () => {
@@ -552,7 +571,7 @@ describe('a war that holds back a power on notice', () => {
    * stands at without it.
    */
   function heldBySyracusae(): GameState {
-    const state = game(8000, 'full', 100);
+    const state = game(measured(8000), 'full', 100);
     Reflect.deleteProperty(state.truces, warKey(carthage, syracusae));
     state.wars[warKey(carthage, syracusae)] = newWar(carthage, syracusae, 90 as Day);
     const army = Object.values(state.armies).find((a) => a.owner === carthage);
@@ -560,7 +579,7 @@ describe('a war that holds back a power on notice', () => {
     const punic = state.factions[carthage];
     if (!army || !city || !punic) throw new Error('no Carthaginian army, Syracusae or Carthage');
     army.activity = { kind: 'idle', position: { ...city.position } };
-    syracusanArmy(state, 2800);
+    syracusanArmy(state, measured(2800, 0));
     punic.noticeSince = 60 as Day;
     return state;
   }
@@ -664,12 +683,12 @@ describe('a war that holds back a power on notice', () => {
     expect(stop?.pause).toEqual({ kind: 'warThreat' });
     expect(stop?.text).toContain('it has 88% of the strength it needs');
     const ended = warOver(stopped);
-    spearmenOf(ended, carthage).men = 5600;
+    spearmenOf(ended, carthage).men = measured(5600);
     expect(shareOf(ended)).toBe(95);
     expect(threatNewsOfDay(stopped, ended, world, told).filter((a) => a.pause)).toEqual([]);
     const before = structuredClone(ended);
     before.day = 140 as Day;
-    spearmenOf(before, carthage).men = 8000;
+    spearmenOf(before, carthage).men = measured(8000);
     const after = structuredClone(before);
     after.day = 141 as Day;
     expect(shareOf(after)).toBe(100);
@@ -709,7 +728,7 @@ describe("the warning's word on a full treasury", () => {
   });
 
   test('names the building also when the power would stand near war without the gold', () => {
-    const { text, after } = warned(game(7000, 'full'));
+    const { text, after } = warned(game(measured(7000), 'full'));
     expect(text).toContain(`Forum at Roma, 6,500 gold, would take it to ${after}%.`);
   });
 
@@ -737,7 +756,7 @@ describe('the news of a power that could soon declare war on the player', () => 
   });
 
   test('says nothing of a power far from the odds it needs', () => {
-    expect(newsOf(game(5300, 'empty'), new Set())).toEqual([]);
+    expect(newsOf(game(measured(5300), 'empty'), new Set())).toEqual([]);
   });
 
   test('tells nothing of a strength that has stood under a week, and names the day war may come once it has', () => {
@@ -855,7 +874,7 @@ describe('how near each power at peace stands to declaring war, as the wars pane
   test('counts every army on land within 1,500 km of the city it weighs, so marching there lowers nothing and more men do', () => {
     /** Carthage's share against Rome with Rome's army idle at the city, as `game` gives it otherwise. */
     const shareWith = (city: string, men = 4000) => {
-      const state = game(5300, 'full');
+      const state = game(measured(5300), 'full');
       spearmenOf(state, rome).men = men;
       const army = Object.values(state.armies).find((a) => a.owner === rome);
       const at = state.cities[city as CityId];
@@ -872,8 +891,8 @@ describe('how near each power at peace stands to declaring war, as the wars pane
   test('leaves out an army at sea, however near', () => {
     const shareOf = (state: GameState) =>
       standingThreats(state, world).find((t) => t.power === carthage)?.readiness ?? 0;
-    let ashore = game(5300, 'full');
-    let afloat = game(5300, 'full');
+    let ashore = game(measured(5300), 'full');
+    let afloat = game(measured(5300), 'full');
     const army = Object.values(afloat.armies).find((a) => a.owner === rome);
     const roma = afloat.cities['roma' as CityId];
     if (!army || army.activity.kind !== 'idle' || !roma) throw new Error('no idle Roman army');
@@ -1363,7 +1382,7 @@ describe('how near each power at peace stands to declaring war, as the wars pane
 
 describe('a share just under 80%', () => {
   test('reads just under 80% in the warning and the At peace list, as in the guards line', () => {
-    const state = game(beforeStaying(4690, 100), 'full', 100);
+    const state = game(measured(beforeStaying(4690, 100)), 'full', 100);
     const readiness =
       standingThreats(state, world).find((t) => t.power === carthage)?.readiness ?? 0;
     expect(readiness).toBeLessThan(0.8);
@@ -1384,7 +1403,11 @@ describe('a share just under 80%', () => {
 describe('a warning soon after a stop for the same power runs the game on', () => {
   /** Carthage's news of a notice that has stood its week on `day`, at a share set by its men. */
   const repeat = (day: number, men: number, told: Set<string>) =>
-    stopsOfDay(newsOf(game(beforeStaying(men, day), 'full', day), told), ALL_PAUSES, new Set());
+    stopsOfDay(
+      newsOf(game(measured(beforeStaying(men, day)), 'full', day), told),
+      ALL_PAUSES,
+      new Set(),
+    );
 
   test("the thirteenth play-through's run: Carthage at Ariminum on Year 5, days 211, 248, 278 and 311 stops the game once", () => {
     const told = new Set<string>();
@@ -1440,7 +1463,7 @@ describe('a warning soon after a stop for the same power runs the game on', () =
     const told = new Set<string>();
     expect(repeat(1000, 5000, told).stop).toBe(true);
     const remind = (day: number, since: number) => {
-      const still = game(5000, 'full', day);
+      const still = game(measured(5000), 'full', day);
       notice(still, world);
       const punic = still.factions[carthage];
       if (!punic) throw new Error('no Carthage');
@@ -1460,7 +1483,7 @@ describe('a warning soon after a stop for the same power runs the game on', () =
 
   test('a warning the Game menu did not let stop the game spares no later one', () => {
     const told = new Set<string>();
-    const off = game(5000, 'full', 1000);
+    const off = game(measured(5000), 'full', 1000);
     notice(off, world);
     for (const power of Object.values(off.factions))
       if (power.noticeSince !== null) power.noticeSince = (1000 - THREAT_STAND_DAYS + 1) as Day;
@@ -1472,7 +1495,7 @@ describe('a warning soon after a stop for the same power runs the game on', () =
     const told = new Set<string>();
     expect(repeat(1000, 5000, told).stop).toBe(true);
     const both = (day: number) => {
-      const state = game(5000, 'full', day);
+      const state = game(measured(5000), 'full', day);
       spearmenOf(state, macedon).men = 30_000;
       return stopsOfDay(newsOf(state, told), ALL_PAUSES, new Set());
     };
@@ -1490,7 +1513,7 @@ describe('a warning soon after a stop for the same power runs the game on', () =
     const told = new Set<string>();
     expect(repeat(1000, 5000, told).stop).toBe(true);
     expect(repeat(1030, 5000, told).stop).toBe(false);
-    const atWar = game(5000, 'full', 1040);
+    const atWar = game(measured(5000), 'full', 1040);
     executeOrder(atWar, { kind: 'declareWar', faction: carthage, against: rome }, world);
     expect(threatNewsOfDay(atWar, atWar, world, told)).toEqual([]);
     expect(repeat(1070, 5000, told).stop).toBe(true);
@@ -1499,12 +1522,12 @@ describe('a warning soon after a stop for the same power runs the game on', () =
   test('the At peace list says the power warned again and the game ran on, with the stop it ran on from', () => {
     const told = new Set<string>();
     repeat(1671, 5000, told);
-    const state = game(beforeStaying(4870, 1708), 'full', 1708);
+    const state = game(measured(beforeStaying(4870, 1708)), 'full', 1708);
     newsOf(state, told);
     expect(standingThreats(state, world, state, undefined, told)[0]?.text).toMatch(
       /^Carthage has 83% of the strength .* It warned again on Year 5, day 248 and the game ran on: its stop on Year 5, day 211 was at 85%\.$/,
     );
-    const stopped = game(beforeStaying(5000, 1671), 'full', 1671);
+    const stopped = game(measured(beforeStaying(5000, 1671)), 'full', 1671);
     newsOf(stopped, new Set());
     expect(
       standingThreats(
@@ -1948,7 +1971,7 @@ describe('the armies the At peace list names as counting against each power', ()
   };
 
   test('a city threat counts the armies on land within 1,500 km of it, not one at sea or farther, and the note names each', () => {
-    const start = game(5300, 'full');
+    const start = game(measured(5300), 'full');
     const first = Object.values(start.armies).find((a) => a.owner === rome)?.id;
     const sailing = raise(start, placeOf(start, 'roma'), 1500);
     const far = raise(start, placeOf(start, 'persepolis'), 2000);
@@ -2130,7 +2153,7 @@ describe('a power that needs less while you hold no more cities than at the star
   });
 
   test('a stop that names a war holding the power back leaves the words to the At peace notes, so it fits the corner', () => {
-    const state = heldBySyracusae(game(beforeStaying(8000, DAY), 'full', DAY));
+    const state = heldBySyracusae(game(measured(beforeStaying(8000, DAY)), 'full', DAY));
     const [warning] = newsOf(state, new Set());
     expect(warning?.text).toContain('Once its war with Syracusae ends, it would stand at');
     expect(warning?.text).not.toContain('you have not grown');
@@ -2140,7 +2163,7 @@ describe('a power that needs less while you hold no more cities than at the star
   });
 
   /** The state with Carthage at war with Syracusae, both armies before the city, so the war holds it back. */
-  function heldBySyracusae(state: GameState, syracusans = 2800): GameState {
+  function heldBySyracusae(state: GameState, syracusans = measured(2800, 0)): GameState {
     const syracusae = 'syracusae' as FactionId;
     Reflect.deleteProperty(state.truces, warKey(carthage, syracusae));
     state.wars[warKey(carthage, syracusae)] = newWar(carthage, syracusae, (DAY - 10) as Day);
@@ -2170,7 +2193,7 @@ describe('a power that needs less while you hold no more cities than at the star
     const [line] = newsOf(both, new Set());
     expect(line?.text).toMatch(/^Carthage and Macedon could soon declare war on you/);
     expect(line?.text).toContain(' Each needs 6% less: you have not grown. What lowers each');
-    const held = heldBySyracusae(game(beforeStaying(8000, DAY), 'full', DAY));
+    const held = heldBySyracusae(game(measured(beforeStaying(8000, DAY)), 'full', DAY));
     spearmenOf(held, macedon).men = 30_000;
     const [heldLine] = newsOf(held, new Set());
     expect(heldLine?.text).toMatch(/^Carthage and Macedon could soon declare war on you/);
@@ -2180,7 +2203,7 @@ describe('a power that needs less while you hold no more cities than at the star
 
   test('a stop that names a war holding the power back leaves out "if it holds it", so its longest form fits 13 lines', () => {
     const [warning] = newsOf(
-      heldBySyracusae(game(beforeStaying(8000, DAY), 'full', DAY)),
+      heldBySyracusae(game(measured(beforeStaying(8000, DAY)), 'full', DAY)),
       new Set(),
     );
     expect(warning?.text).toMatch(
@@ -2258,7 +2281,7 @@ describe('a climb within a band a stop of its notice showed', () => {
   test('runs the game on in a line, and a climb into the next band stops it', () => {
     const told = new Set<string>();
     const at = (men: number, day: number) => {
-      const state = game(men, 'empty', day);
+      const state = game(measured(men), 'empty', day);
       const punic = state.factions[carthage];
       if (!punic) throw new Error('no Carthage');
       punic.noticeSince = 91 as Day;
