@@ -31,7 +31,14 @@ import {
 } from './names.ts';
 
 import { ALERT_KINDS } from './alert-kinds.generated.ts';
-import { cityDanger } from './city-danger.ts';
+import {
+  cityDanger,
+  cityHolds,
+  dangerOf,
+  holdingDays,
+  reliefWithin,
+  tooFewText,
+} from './city-danger.ts';
 import { importantBattle } from './battle-importance.ts';
 import { declarationNews } from './threat-news.ts';
 export { ALERT_KINDS };
@@ -272,18 +279,21 @@ export function alertsOfDay(
             after,
             siege.besiegers.filter((id) => after.armies[id]?.owner === player),
           )} ${verb} ${city.name}`
-        : `${ownersOf(after, siege.besiegers)} ${verb} ${city.name}`,
+        : `${ownersOf(after, siege.besiegers)} ${verb} ${city.name}${holdingText(after, city.id, world)}`,
       focus: { at: city.position, select: { kind: 'province', province: city.province } },
     });
   }
 
   for (const city of Object.values(after.cities)) {
-    const danger = cityDanger(after, city.id);
+    const danger = dangerOf(after, city.id);
     if (!danger || cityDanger(before, city.id)) continue;
+    const advice =
+      tooFew(after, city.id, danger.days, world) ??
+      'Relieve it with an army, sally with troops at the city, or seek peace in Wars.';
     add({
       kind: 'cityInDanger',
       tone: 'bad',
-      text: `${city.name} is in danger: ${danger}. Relieve it with an army, sally with troops at the city, or seek peace in Wars.`,
+      text: `${city.name} is in danger: ${danger.text}. ${advice}`,
       focus: { at: city.position, select: { kind: 'province', province: city.province } },
       pause: { kind: 'ownCity' },
     });
@@ -606,6 +616,32 @@ export function groupAlerts(alerts: readonly Alert[]): Alert[] {
     }
   }
   return grouped;
+}
+
+/**
+ * What a siege line of the player's city advises in place of a relief when its armies that
+ * arrive within the days the line names are too few to break the siege. Without the world
+ * to march them on, none.
+ */
+function tooFew(state: State, city: CityId, days: number, world?: World): string | undefined {
+  const relief = world && reliefWithin(state, world, city, days);
+  return relief && tooFewText(relief);
+}
+
+/** What the siege-began line of the player's own city adds: how long it holds, and what to do. */
+function holdingText(state: State, city: CityId, world?: World): string {
+  const holds = cityHolds(state, city);
+  if (!holds) return '';
+  const days = holdingDays(holds);
+  const lasts =
+    holds.storm === 0
+      ? 'these men can storm it now'
+      : days <= 0
+        ? 'its food is gone'
+        : `it holds about ${daysText(days)} against these men`;
+  const advice =
+    tooFew(state, city, days, world) ?? 'Relieve it with an army, or seek peace in Wars.';
+  return `: ${lasts}. ${advice}`;
 }
 
 /** "2 Spearmen and Archers", by troop in the order they trained. */

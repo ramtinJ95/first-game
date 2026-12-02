@@ -24,6 +24,10 @@ import { canalSite } from '../src/ui/recruit-forecast.ts';
 import { GUARD_GOLD, guardRefusal, hireGuards } from '../src/sim/guards.ts';
 import { warReadiness } from '../src/sim/ai/war.ts';
 import { THREAT_WARN } from '../src/app/threat-news.ts';
+import { alertsOfDay, sightingsOfDay, THREAT_KM, type Alert } from '../src/app/alerts.ts';
+import { sightOf } from '../src/sim/sight.ts';
+import { SIEGE_DISTANCE } from '../src/sim/systems/sieges.ts';
+import { cityHolds, dangerOf, holdingDays, reliefWithin } from '../src/app/city-danger.ts';
 
 /** The `warned` guards play hires until no great power stands at this share of what it needs. */
 const THREAT_CLEAR = 0.6;
@@ -143,7 +147,8 @@ export function playCautiousRome(
      * men (the food-cap line, or a warning whose troop would desert) it builds it when it can.
      * When a line says a power can also sail, it keeps at its capital, through the notice and the
      * war, the armies nearest it until the power's armies, landed together, could not take it
-     * (`keptAtCapital`), and sends the rest to the city the line names.
+     * (`keptAtCapital`), and sends the rest to the city the line names. It relieves its other
+     * cities as their siege lines advise (`reliefFor`).
      */
     prepares?: boolean;
     /** Rome's building orders for the day, in place of the AI's. */
@@ -168,6 +173,12 @@ export function playCautiousRome(
   let feed: Order | undefined;
   /** The powers a line said can also sail, and the day Rome's heed of it ends unless they are at war with it. */
   const sailing = new Map<FactionId, number>();
+  /** The armies the `prepares` Rome sends to relieve a besieged city, and the city, until its siege ends. */
+  const relief = new Map<ArmyId, CityId>();
+  /** What the `prepares` Rome does for a besieged city its armies are too few to relieve (`reliefFor`). */
+  const heed: Heed = { raise: undefined, peace: new Set() };
+  /** The enemy armies a sighting named on their way to Rome's capital. */
+  const onCapital = new Set<ArmyId>();
   let state: GameState = start ?? newGame(map, { seed, player: 'rome' });
   const ledger = new Map<TradeRouteId, { paid: number; received: number; deliveries: number }>();
   for (let day = 0; day < years * 365; day++) {
@@ -203,16 +214,33 @@ export function playCautiousRome(
         (warReadiness(state, world, power, rome)?.readiness ?? 0) < NOTICE_SHARE
       )
         sailing.delete(power);
+    for (const [army, city] of relief) {
+      const kind = state.armies[army]?.activity.kind;
+      const away = kind !== 'idle' && kind !== 'marching' && kind !== 'inBattle';
+      if (away || state.cities[city]?.owner !== rome || !stillBesieged(state, city))
+        relief.delete(army);
+    }
+    for (const city of heed.peace)
+      if (state.cities[city]?.owner !== rome || !stillBesieged(state, city))
+        heed.peace.delete(city);
+    const relievers = new Set(relief.keys());
     const kept = keptAtCapital(state, [...sailing.keys()]);
     const answers = [
       ...(answering
         ? answerOrders(state, answering.city, answering.raise, follows, prepares, kept)
         : []
       ).filter((order) => !fighting || !MOVES.has(order.kind)),
+      // A siege line that says the relief is too few has Rome raise men as a warning's answer does.
+      ...(heed.raise && !answering?.raise
+        ? answerOrders(state, heed.raise, true, follows, prepares, kept).filter(
+            (order) => order.kind === 'recruit',
+          )
+        : []),
       // While the answer holds every army at the warned city, it sends the kept ones home itself.
       ...(fighting || !answering ? keepOrders(state, kept) : []),
     ];
     if (answering) answering.raise = false;
+    heed.raise = undefined;
     // The reader plans its hires on the day as the answer and the trade before them leave it.
     const earlier = [...answers, ...trade];
     const hires =
@@ -239,8 +267,26 @@ export function playCautiousRome(
       if ((answering && !fighting) || ('army' in order && kept.has(order.army)))
         orders.splice(i, 1);
     }
-    orders.unshift(...answers);
-    const offer = enemies.map((enemy) => peaceWhenLosing(state, enemy)).find((o) => o);
+    // A relieving army marches on whatever the answer or Rome's own AI would have it do.
+    for (let i = orders.length - 1; i >= 0; i--) {
+      const order = orders[i];
+      if (order?.faction === rome && 'army' in order && relievers.has(order.army))
+        if (order.kind === 'moveArmy' || order.kind === 'halt' || order.kind === 'embark')
+          orders.splice(i, 1);
+    }
+    orders.unshift(
+      ...answers.filter((order) => !('army' in order && relievers.has(order.army))),
+      ...[...relief].flatMap(([id, city]) => {
+        const army = state.armies[id];
+        const at = state.cities[city];
+        const order = army && at && moveTo(army, at.position);
+        return order ? [order] : [];
+      }),
+    );
+    const seeking = new Set([...heed.peace].flatMap((city) => besiegersOf(state, city)));
+    const offer = enemies
+      .map((enemy) => peaceWhenLosing(state, enemy, seeking.has(enemy)))
+      .find((o) => o);
     if (offer) {
       // One offer a war a day: Rome's own, in place of any the AI would make for it.
       const ai = orders.findIndex(
@@ -336,6 +382,7 @@ export function playCautiousRome(
         if (guards === 'enough') threatened.push({ city: warnedAt, until: 'enough' });
       }
     }
+    if (prepares) reliefFor(state, next, events, told, relief, onCapital, heed);
     for (const event of events) {
       if (event.kind !== 'warDeclared' || event.against !== rome) continue;
       if (next.factions[event.by]?.kind !== 'greatPower') continue;
@@ -450,7 +497,8 @@ function enemiesOf(state: GameState): FactionId[] {
 }
 
 /**
- * Rome's offer of peace in a war it is losing by `warDamage`, as the AI reckons a loss: peace
+ * Rome's offer of peace in a war it is losing by `warDamage`, as the AI reckons a loss, or,
+ * with `sought`, in any war, as a siege line that says its relief is too few advises: peace
  * as things stand when the enemy would take it, else the least gold it would take, in steps of
  * GOLD_STEP, up to what Rome has not already offered another enemy, and never a city. None while an offer waits, within
  * OFFER_GAP_DAYS of the last, or before the enemy talks of peace.
@@ -458,12 +506,13 @@ function enemiesOf(state: GameState): FactionId[] {
 function peaceWhenLosing(
   state: GameState,
   enemy: FactionId,
+  sought = false,
 ): Extract<Order, { kind: 'offerPeace' }> | undefined {
   const war = state.wars[warKey(rome, enemy)];
   if (!war || standingOffer(state, rome, enemy)) return undefined;
   if (war.offeredOn !== null && state.day - war.offeredOn < OFFER_GAP_DAYS) return undefined;
   const standing = warStanding(state, rome, enemy);
-  if (!standing || !warDamage(state, standing).losing) return undefined;
+  if (!standing || !(sought || warDamage(state, standing).losing)) return undefined;
   const wish = peaceWish(state, enemy, rome);
   if (!wish || wish.talksFrom !== undefined) return undefined;
   // Gold already promised to another enemy is not Rome's to offer again.
@@ -528,6 +577,139 @@ function answerOrders(
     if (order) orders.push(order);
   }
   return orders;
+}
+
+/** What the `prepares` Rome does for a city its siege line says no relief can save. */
+interface Heed {
+  /** Tomorrow it raises men as a warning's answer does, for this city. */
+  raise: CityId | undefined;
+  /** Each besieged city whose besiegers it seeks peace with, until the siege ends. */
+  peace: Set<CityId>;
+}
+
+/**
+ * The `prepares` Rome follows the lines of a siege of its city other than its capital: the
+ * siege-began line ("Carthage besieges Arretium: it holds about 9 days against these men.")
+ * and the danger line ("Arretium is in danger: a storm can take the city within 4 days at
+ * this strength."), each of which goes on with the reckoning of `reliefWithin` in
+ * `src/app/city-danger.ts`. On the day one comes, when the line advises "Relieve it with an
+ * army", it sends the armies the line weighed, nearest first, that are not already relieving
+ * another city, if they are still enough without those, unless a sighting ("… is marching on
+ * Roma", "… is sailing for Roma") named an enemy army that is still bound for or standing
+ * near the capital. They march there until the siege ends and no enemy army stands near the
+ * city, or they are beaten, and then an army kept at the capital goes home as before; a new
+ * line of the city may send them again. When the line says instead that its armies are too
+ * few ("Your nearest army, 3,000 men, is too few to break 6,500; raise men or seek peace in
+ * Wars."), it does both things the line names: the next day it raises men as it answers a
+ * warning (`answerOrders`), and until the siege ends it offers each besieger at war with it
+ * the least peace that besieger would take (`peaceWhenLosing`), whose gold, once offered,
+ * holds back the spending of the men.
+ */
+function reliefFor(
+  before: GameState,
+  after: GameState,
+  events: readonly DayEvent[],
+  told: Set<string>,
+  relief: Map<ArmyId, CityId>,
+  onCapital: Set<ArmyId>,
+  heed: Heed,
+): void {
+  const capital = homeCapital(after, world, rome);
+  if (!capital || enemiesOf(after).length === 0) return;
+  const near = (point: { x: number; y: number } | undefined) =>
+    point !== undefined && distance(point, capital.position) <= THREAT_KM;
+  const sightings = sightingsOfDay(
+    before,
+    after,
+    sightOf(before, world, rome),
+    sightOf(after, world, rome),
+    world,
+    told,
+  );
+  const toCapital = new RegExp(`(marching on|sailing for) ${capital.name}\\b`);
+  for (const line of sightings) {
+    if (!toCapital.test(line.text)) continue;
+    const owner = Object.values(after.factions).find((f) =>
+      line.text.includes(factionName(after, f.id)),
+    )?.id;
+    for (const army of Object.values(after.armies))
+      if (army.owner === owner && near(boundFor(after, army))) onCapital.add(army.id);
+  }
+  for (const id of onCapital) {
+    const army = after.armies[id];
+    const at = army && (army.activity.kind === 'embarked' ? undefined : army.activity.position);
+    if (!army || !areAtWar(after, army.owner, rome) || !(near(boundFor(after, army)) || near(at)))
+      onCapital.delete(id);
+  }
+  const lines: Alert[] = Object.values(after.sieges).some(
+    (siege) => after.cities[siege.city]?.owner === rome,
+  )
+    ? alertsOfDay(before, after, events, undefined, undefined, world)
+    : [];
+  for (const line of lines) {
+    if (line.kind !== 'siegeBegan' && line.kind !== 'cityInDanger') continue;
+    const city = Object.values(after.cities).find(
+      (c) =>
+        c.owner === rome &&
+        c.id !== capital.id &&
+        c.position.x === line.focus?.at.x &&
+        c.position.y === line.focus.at.y,
+    );
+    if (!city || [...relief.values()].includes(city.id)) continue;
+    if (/raise men or seek peace/.test(line.text)) {
+      heed.raise = city.id;
+      heed.peace.add(city.id);
+      continue;
+    }
+    if (onCapital.size > 0 || !line.text.includes('Relieve it with an army')) continue;
+    const holds = cityHolds(after, city.id);
+    const days =
+      line.kind === 'siegeBegan' ? holds && holdingDays(holds) : dangerOf(after, city.id)?.days;
+    if (days === undefined) continue;
+    const help = reliefWithin(after, world, city.id, days, new Set(relief.keys()));
+    if (help?.enough) for (const army of help.armies) relief.set(army, city.id);
+  }
+}
+
+/** The powers at war with Rome whose armies besiege its city today. */
+function besiegersOf(state: GameState, id: CityId): FactionId[] {
+  const siege = Object.values(state.sieges).find((s) => s.city === id);
+  return (siege?.besiegers ?? []).flatMap((army) => {
+    const owner = state.armies[army]?.owner;
+    return owner && areAtWar(state, owner, rome) ? [owner] : [];
+  });
+}
+
+/**
+ * Whether the siege of Rome's city goes on: it is besieged, or an enemy army stands within
+ * THREAT_KM of it outside a city, as besiegers do that a relief has drawn into battle.
+ */
+function stillBesieged(state: GameState, id: CityId): boolean {
+  const city = state.cities[id];
+  if (!city) return false;
+  if (Object.values(state.sieges).some((siege) => siege.city === id)) return true;
+  return Object.values(state.armies).some(
+    (army) =>
+      army.activity.kind !== 'embarked' &&
+      areAtWar(state, army.owner, rome) &&
+      distance(army.activity.position, city.position) <= THREAT_KM &&
+      !Object.values(state.cities).some(
+        (c) =>
+          c.owner === army.owner &&
+          army.activity.kind !== 'embarked' &&
+          distance(c.position, army.activity.position) <= SIEGE_DISTANCE,
+      ),
+  );
+}
+
+/** Where an enemy army is bound: the end of its march, or of its convoy's voyage. */
+function boundFor(state: GameState, army: GameState['armies'][ArmyId]) {
+  if (army.activity.kind === 'marching') return army.activity.waypoints.at(-1);
+  if (army.activity.kind === 'embarked') {
+    const convoy = state.convoys[army.activity.convoy];
+    return convoy?.waypoints.at(-1);
+  }
+  return undefined;
 }
 
 /** The order that sends an idle or marching army of Rome's to a place, unless it stands there or is bound there. */

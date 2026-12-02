@@ -45,6 +45,29 @@ import {
   STORM_MIN_CHANCE,
 } from './thresholds.ts';
 
+/**
+ * The armies that march to lift a siege by these besiegers: from the first of `near`, which
+ * comes nearest first, each that `goes`, until together they weigh RELIEF_ODDS times the
+ * besiegers. When all of them together weigh less, `enough` is false and `relief` holds them all.
+ */
+export function reliefOf<T extends { army: ArmyView }>(
+  state: State,
+  besiegers: readonly ArmyView[],
+  near: readonly T[],
+  goes: (candidate: T) => boolean,
+): { relief: T[]; enough: boolean } {
+  const needed = RELIEF_ODDS * besiegers.reduce((sum, army) => sum + strengthOf(state, army), 0);
+  const relief: T[] = [];
+  let gathered = 0;
+  for (const candidate of near) {
+    if (gathered >= needed) break;
+    if (!goes(candidate)) continue;
+    relief.push(candidate);
+    gathered += strengthOf(state, candidate.army);
+  }
+  return { relief, enough: gathered >= needed };
+}
+
 /** A march already under way to this point counts as the same order. */
 const SAME_POINT_KM = 1;
 
@@ -312,7 +335,6 @@ export function movements(context: Context, muster: CityView | undefined): Order
     const city = state.cities[siege.city];
     if (!city || city.owner !== faction) continue;
     const besiegers = siege.besiegers.flatMap((id) => state.armies[id] ?? []);
-    const needed = RELIEF_ODDS * besiegers.reduce((sum, army) => sum + strengthOf(state, army), 0);
     const near = movers
       .filter(
         (m) =>
@@ -321,16 +343,14 @@ export function movements(context: Context, muster: CityView | undefined): Order
           byLand(world, m.at, city.position),
       )
       .sort((a, b) => distance(a.at, city.position) - distance(b.at, city.position));
-    const relief: Mover[] = [];
-    let gathered = 0;
-    for (const mover of near) {
-      if (gathered >= needed) break;
-      const onTheWay = marchingTo(mover.army, city.position);
-      if (!onTheWay && !context.router.marches(mover.at, city.position)) continue;
-      relief.push(mover);
-      gathered += mover.strength;
-    }
-    if (gathered < needed) continue;
+    const { relief, enough } = reliefOf(
+      state,
+      besiegers,
+      near,
+      (mover) =>
+        marchingTo(mover.army, city.position) || context.router.marches(mover.at, city.position),
+    );
+    if (!enough) continue;
     for (const mover of relief) send(mover, { kind: 'march', to: city.position });
   }
 

@@ -25,7 +25,10 @@ import {
   loadWarnings,
   ownCityInDangerTomorrow,
   ownWallsDownTomorrow,
+  ownWallsDownFewTomorrow,
+  ownSiegeReliefTomorrow,
   ownSiegeTomorrow,
+  ownStormDangerTomorrow,
   foodShortUnlessWaiting,
   showOwnCity,
   slowFoodDeficit,
@@ -243,7 +246,26 @@ test('stance advice leaves the last battle row reachable at 1280x600', async ({ 
 });
 
 for (const [name, make, line] of [
-  ['begins', ownSiegeTomorrow, /besieges Capua/],
+  [
+    'begins',
+    ownSiegeTomorrow,
+    /besieges Capua: it holds about \d+ days against these men\. Your nearest army, 1,500 men, is too few to break 2,000; raise men or seek peace in Wars\./,
+  ],
+  [
+    'begins with an army that can break it',
+    ownSiegeReliefTomorrow,
+    /besieges Capua: it holds about 9 days against these men\. Relieve it with an army, or seek peace in Wars\./,
+  ],
+  [
+    'begins on bare walls too few to storm',
+    ownWallsDownFewTomorrow,
+    /besieges Capua: it holds about 59 days against these men/,
+  ],
+  [
+    'nears a storm',
+    ownStormDangerTomorrow,
+    /Capua is in danger: a storm can take the city within 7 days at this strength/,
+  ],
   ['is about to fall', ownCityInDangerTomorrow, /Capua is in danger: 7 days of food/],
   [
     'begins on bare walls',
@@ -263,7 +285,9 @@ for (const [name, make, line] of [
     await expect(page.getByTestId('time-controls-speed')).toHaveText('Paused');
     expect(await day(page)).toBe(state.day + 1);
     if (name === 'is about to fall')
-      await expect(page.getByTestId('alerts')).toContainText(/Relieve.*sally.*peace/);
+      await expect(page.getByTestId('alerts')).toContainText(/raise men or seek peace in Wars/);
+    if (name === 'begins on bare walls too few to storm')
+      await expect(page.getByTestId('alerts')).not.toContainText('walls are down');
   });
 }
 
