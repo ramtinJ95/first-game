@@ -3,7 +3,7 @@ import type { DeepReadonly } from '../sim/deep-readonly.ts';
 import type { ArmyId, CityId } from '../sim/ids.ts';
 import { canFight, stormOdds } from '../sim/ai/situation.ts';
 import { REMNANT_MEN, STORM_MAX_LOSS, STORM_MIN_CHANCE } from '../sim/ai/thresholds.ts';
-import { armyKmPerDay, landPath, travelDaysAlong } from '../sim/march.ts';
+import { armyKmPerDay, marchPath, travelDaysAlong } from '../sim/march.ts';
 import type { Army } from '../sim/state/army.ts';
 import type { GameState } from '../sim/state/game-state.ts';
 import type { MapPoint } from '../sim/state/map-point.ts';
@@ -141,7 +141,7 @@ export function reliefWithin(
     })
     .sort((a, b) => distance(a.at, city.position) - distance(b.at, city.position));
   const arrives = ({ army, at }: { army: DeepReadonly<Army>; at: DeepReadonly<MapPoint> }) => {
-    const path = landPath(world, at, city.position);
+    const path = marchPath(world, at, city.position);
     return (
       typeof path !== 'string' &&
       travelDaysAlong(game, game.player, at, path, armyKmPerDay(game, army)) <= days

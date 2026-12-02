@@ -176,7 +176,7 @@ export function playCautiousRome(
   /** The armies the `prepares` Rome sends to relieve a besieged city, and the city, until its siege ends. */
   const relief = new Map<ArmyId, CityId>();
   /** What the `prepares` Rome does for a besieged city its armies are too few to relieve (`reliefFor`). */
-  const heed: Heed = { raise: undefined, peace: new Map() };
+  const heed: Heed = { raise: undefined, peace: new Set() };
   /** The enemy armies a sighting named on their way to Rome's capital. */
   const onCapital = new Set<ArmyId>();
   let state: GameState = start ?? newGame(map, { seed, player: 'rome' });
@@ -220,12 +220,8 @@ export function playCautiousRome(
       if (away || state.cities[city]?.owner !== rome || !stillBesieged(state, city))
         relief.delete(army);
     }
-    for (const [city, enemy] of heed.peace)
-      if (
-        state.cities[city]?.owner !== rome ||
-        !stillBesieged(state, city) ||
-        !areAtWar(state, enemy, rome)
-      )
+    for (const city of heed.peace)
+      if (state.cities[city]?.owner !== rome || !stillBesieged(state, city))
         heed.peace.delete(city);
     const relievers = new Set(relief.keys());
     const kept = keptAtCapital(state, [...sailing.keys()]);
@@ -287,7 +283,7 @@ export function playCautiousRome(
         return order ? [order] : [];
       }),
     );
-    const seeking = new Set(heed.peace.values());
+    const seeking = new Set([...heed.peace].flatMap((city) => besiegersOf(state, city)));
     const offer = enemies
       .map((enemy) => peaceWhenLosing(state, enemy, seeking.has(enemy)))
       .find((o) => o);
@@ -587,8 +583,8 @@ function answerOrders(
 interface Heed {
   /** Tomorrow it raises men as a warning's answer does, for this city. */
   raise: CityId | undefined;
-  /** Each besieged city whose besieger it seeks peace with, until the siege ends. */
-  peace: Map<CityId, FactionId>;
+  /** Each besieged city whose besiegers it seeks peace with, until the siege ends. */
+  peace: Set<CityId>;
 }
 
 /**
@@ -662,11 +658,7 @@ function reliefFor(
     if (!city || [...relief.values()].includes(city.id)) continue;
     if (/raise men or seek peace/.test(line.text)) {
       heed.raise = city.id;
-      const siege = Object.values(after.sieges).find((s) => s.city === city.id);
-      const enemy = siege?.besiegers
-        .map((id) => after.armies[id]?.owner)
-        .find((owner) => owner && areAtWar(after, owner, rome));
-      if (enemy) heed.peace.set(city.id, enemy);
+      heed.peace.add(city.id);
       continue;
     }
     if (onCapital.size > 0 || !line.text.includes('Relieve it with an army')) continue;
@@ -677,6 +669,15 @@ function reliefFor(
     const help = reliefWithin(after, world, city.id, days, new Set(relief.keys()));
     if (help?.enough) for (const army of help.armies) relief.set(army, city.id);
   }
+}
+
+/** The powers at war with Rome whose armies besiege its city today. */
+function besiegersOf(state: GameState, id: CityId): FactionId[] {
+  const siege = Object.values(state.sieges).find((s) => s.city === id);
+  return (siege?.besiegers ?? []).flatMap((army) => {
+    const owner = state.armies[army]?.owner;
+    return owner && areAtWar(state, owner, rome) ? [owner] : [];
+  });
 }
 
 /**

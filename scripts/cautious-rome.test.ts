@@ -11,6 +11,9 @@ import { expectConsistent } from '../src/sim/references.ts';
 import { limitsOf } from '../src/sim/systems/economy.ts';
 import { tick } from '../src/sim/tick.ts';
 import { map, playCautiousRome, rome, warnedPowers, world } from './cautious-rome.ts';
+import { alertsOfDay } from '../src/app/alerts.ts';
+
+const MACEDON = 'macedon' as FactionId;
 
 const carthage = 'carthage' as FactionId;
 const WEST = [
@@ -397,12 +400,12 @@ describe('the prepared Rome relieves a besieged city as its siege line advises',
   }
 
   /** The orders of Rome's the rules took over three days that it gave itself, without Rome's own AI's moves, recruits and offers. */
-  function heeded(start: GameState) {
+  function heeded(start: GameState, days = 3) {
     const capua = at(start, 'capua');
     const given: string[] = [];
     const end = playCautiousRome(
       1,
-      3 / 365,
+      days / 365,
       ({ before, answered, accepted }) => {
         for (const o of [
           ...answered,
@@ -440,6 +443,37 @@ describe('the prepared Rome relieves a besieged city as its siege line advises',
     // The siege line comes on day 100 and the danger line on day 101, and each has Rome raise men.
     expect(heeded(warOnCapua(1200, 90))).toEqual(['101 recruit roma', '102 recruit roma']);
     expect(heeded(warOnCapua(13_000))).toEqual(['101 moveArmy capua']);
+  });
+
+  it('seeks peace with each power besieging the city, not only the first, while the line says its army is too few', () => {
+    const start = warOnCapua(1200, 90);
+    start.wars[warKey(rome, MACEDON)] = newWar(rome, MACEDON, 30 as Day);
+    const capua = at(start, 'capua');
+    const second = start.armies[carthaginians(start, 3000, capua)];
+    if (!second) throw new Error('no second host');
+    second.owner = MACEDON;
+    // Carthage, at war since day 90, will not talk yet; Macedon, which joined the siege, will.
+    expect(heeded(start)).toContain('101 offerPeace macedon');
+  });
+
+  it('counts no army whose march to the city is longer than a march may take', () => {
+    const state = warOnCapua(9000);
+    const capua = state.cities['capua' as CityId];
+    const legion = Object.values(state.armies).find((a) => a.owner === rome);
+    const spearmen = Object.values(state.armies).find((a) => a.owner === carthage);
+    const far = state.cities['artaxata' as CityId];
+    if (!capua || !legion || !far || !spearmen) throw new Error('no Capua, Artaxata or armies');
+    const host = state.formations[spearmen.formations[0] as never];
+    if (!host) throw new Error('no host');
+    host.men = 2000;
+    capua.foodDays = 400;
+    legion.activity = { kind: 'idle', position: { ...far.position } };
+    const next = tick(state, [], world);
+    expectConsistent(next.state);
+    const line = alertsOfDay(state, next.state, next.events, undefined, undefined, world).find(
+      (a) => a.kind === 'siegeBegan',
+    )?.text;
+    expect(line).toContain('No army of yours can reach it in time');
   });
 
   /** A field 120 km south-east of Capua, farther than THREAT_KM. */
