@@ -614,7 +614,11 @@ function holdingText(state: State, city: CityId): string {
   if (!holds) return '';
   const days = holdingDays(holds);
   const lasts =
-    days <= 0 ? 'these men can storm it now' : `it holds about ${daysText(days)} against these men`;
+    holds.storm === 0
+      ? 'these men can storm it now'
+      : days <= 0
+        ? 'its food is gone'
+        : `it holds about ${daysText(days)} against these men`;
   return `: ${lasts}. Relieve it with an army, or seek peace in Wars.`;
 }
 

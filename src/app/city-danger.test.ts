@@ -75,15 +75,14 @@ describe('the danger to a besieged city of the player', () => {
   });
 
   it('counts no storm while an army of the player stands at the city', () => {
-    const before = atCapua(6500, 70);
-    required(before.armies[f.romanArmy]).activity = {
+    const { state } = siegeLine(atCapua(6500, 70));
+    expect(cityDanger(state, f.capua)).toContain('storm');
+    required(state.armies[f.romanArmy]).activity = {
       kind: 'idle',
-      position: required(before.cities[f.capua]).position,
+      position: required(state.cities[f.capua]).position,
     };
-    const { state } = siegeLine(before);
-    if (Object.values(state.sieges).some((siege) => siege.city === f.capua))
-      expect(cityDanger(state, f.capua)).not.toContain('storm');
     expectConsistent(state);
+    expect(cityDanger(state, f.capua) ?? '').not.toContain('storm');
   });
 });
 
@@ -100,6 +99,14 @@ describe('the siege-began line of the player own city', () => {
   it('counts the food when the besiegers are too few to storm', () => {
     expect(siegeLine(atCapua(2000, 200)).line).toBe(
       'Carthage besieges Capua: it holds about 59 days against these men. Relieve it with an army, or seek peace in Wars.',
+    );
+  });
+
+  it('says the food is gone, not that a storm can take it, when the besiegers are too few to storm', () => {
+    const before = atCapua(2000, 200);
+    required(before.cities[f.capua]).foodDays = 0;
+    expect(siegeLine(before).line).toBe(
+      'Carthage besieges Capua: its food is gone. Relieve it with an army, or seek peace in Wars.',
     );
   });
 
