@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest';
+import { decideOrders } from '../sim/ai/decide.ts';
+import { buildFixture, FIXTURE as f, fixtureWorld } from '../sim/fixture.ts';
+import { expectConsistent } from '../sim/references.ts';
+import type { GameState } from '../sim/state/game-state.ts';
+import { newWar, warKey } from '../sim/state/war.ts';
+import { tick } from '../sim/tick.ts';
+import { alertsOfDay } from './alerts.ts';
+import { cityDanger } from './city-danger.ts';
+
+const world = fixtureWorld();
+
+/** Carthage's host of `men` spearmen stands at Capua, a town of 1,500 men, on the day before it besieges it. */
+function atCapua(men: number, walls: number): GameState {
+  const state = buildFixture();
+  state.wars[warKey(f.rome, f.carthage)] = newWar(f.rome, f.carthage, state.day);
+  required(state.formations[f.citizenSpears]).men = men;
+  required(state.formations[f.citizenSpears]).morale = 1;
+  required(state.armies[f.punicArmy]).activity = {
+    kind: 'idle',
+    position: required(state.cities[f.capua]).position,
+  };
+  required(state.cities[f.capua]).walls = walls;
+  return state;
+}
+
+function siegeLine(before: GameState) {
+  const next = tick(before, [], world);
+  expectConsistent(next.state);
+  return {
+    state: next.state,
+    line: alertsOfDay(before, next.state, next.events).find((a) => a.kind === 'siegeBegan')?.text,
+  };
+}
+
+function stormsCapua(state: GameState): boolean {
+  return decideOrders(state, world, f.carthage).some(
+    (order) => order.kind === 'storm' && order.city === f.capua,
+  );
+}
+
+describe('the danger to a besieged city of the player', () => {
+  it('warns of a storm the besiegers can make before the walls fall, on the day the AI could make it', () => {
+    let { state } = siegeLine(atCapua(6500, 100));
+    expect(cityDanger(state, f.capua)).toBe(
+      'a storm can take the city within 2 days at this strength',
+    );
+    for (let day = 0; day < 2; day++) {
+      expect(stormsCapua(state)).toBe(false);
+      state = tick(state, [], world).state;
+    }
+    expect(cityDanger(state, f.capua)).toBe('a storm can take the city now');
+    expect(stormsCapua(state)).toBe(true);
+    expectConsistent(state);
+  });
+
+  it('tells the danger line while the walls stand more than a week, when a storm is within one', () => {
+    // 10,000 men wear down 20 points of wall a day and can storm Capua's 1,500 at walls 166.
+    let state = atCapua(10_000, 300);
+    let told: string | undefined;
+    let walls = 0;
+    for (let day = 0; day < 10 && !told; day++) {
+      const next = tick(state, [], world);
+      told = alertsOfDay(state, next.state, next.events).find(
+        (a) => a.kind === 'cityInDanger',
+      )?.text;
+      state = next.state;
+      walls = required(state.cities[f.capua]).walls;
+    }
+    expect(told).toBe(
+      'Capua is in danger: a storm can take the city within 6 days at this strength. Relieve it with an army, sally with troops at the city, or seek peace in Wars.',
+    );
+    expect(walls).toBeGreaterThan(7 * 20);
+    expectConsistent(state);
+  });
+
+  it('counts no storm while an army of the player stands at the city', () => {
+    const before = atCapua(6500, 70);
+    required(before.armies[f.romanArmy]).activity = {
+      kind: 'idle',
+      position: required(before.cities[f.capua]).position,
+    };
+    const { state } = siegeLine(before);
+    if (Object.values(state.sieges).some((siege) => siege.city === f.capua))
+      expect(cityDanger(state, f.capua)).not.toContain('storm');
+    expectConsistent(state);
+  });
+});
+
+describe('the siege-began line of the player own city', () => {
+  it('says how long the city holds against these men, and what to do', () => {
+    expect(siegeLine(atCapua(6500, 100)).line).toBe(
+      'Carthage besieges Capua: it holds about 2 days against these men. Relieve it with an army, or seek peace in Wars.',
+    );
+    expect(siegeLine(atCapua(6500, 60)).line).toBe(
+      'Carthage besieges Capua: these men can storm it now. Relieve it with an army, or seek peace in Wars.',
+    );
+  });
+
+  it('counts the food when the besiegers are too few to storm', () => {
+    expect(siegeLine(atCapua(2000, 200)).line).toBe(
+      'Carthage besieges Capua: it holds about 59 days against these men. Relieve it with an army, or seek peace in Wars.',
+    );
+  });
+
+  it('adds nothing when the besiegers are too few to blockade it', () => {
+    expect(siegeLine(atCapua(1000, 200)).line).toBe('Carthage besieges Capua');
+  });
+});
+
+function required<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error('expected a value');
+  return value;
+}

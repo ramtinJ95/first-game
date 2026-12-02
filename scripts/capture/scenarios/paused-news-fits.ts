@@ -19,7 +19,7 @@ import {
   untilDrawn,
   weakSiegeOfMediolanum,
 } from '../../../e2e/support.ts';
-import { ownCityInDangerTomorrow } from '../../../e2e/warnings-game.ts';
+import { ownCityInDangerTomorrow, ownStormSiegeTomorrow } from '../../../e2e/warnings-game.ts';
 import { carthageClimbs } from '../../../e2e/climb-game.ts';
 import { carthageHeldByLepcis } from '../../../e2e/held-war-game.ts';
 import { warReadiness } from '../../../src/sim/ai/war.ts';
@@ -489,6 +489,12 @@ const STOPS: readonly {
     shot: 'sailing-declaration',
   },
   { name: 'a city in danger', make: alone(ownCityInDangerTomorrow), line: /is in danger/ },
+  {
+    name: 'a siege of a city its besiegers can storm',
+    make: alone(ownStormSiegeTomorrow),
+    line: /besieges Capua: it holds about \d+ days against these men\. Relieve it/,
+    shot: 'storm-siege',
+  },
   { name: 'fleets sighted', make: alone(fleetsOnFewerMen), line: /sail|march/ },
   { name: 'a weak siege', make: alone(weakSiegeOfMediolanum), line: /Too few|too weak/ },
   { name: 'a battle', make: alone(battleTomorrow), line: /Battle at Roma/ },

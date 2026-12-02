@@ -64,8 +64,8 @@ describe('guide and text regressions', () => {
     required(after.cities[f.syracusae]).owner = f.rome;
     required(after.armies[f.romanArmy]).owner = f.carthage;
     required(after.armies[second]).owner = f.syracusaeFaction;
-    expect(alertsOfDay(before, after, []).find((a) => a.kind === 'siegeBegan')?.text).toBe(
-      'Carthage and Syracusae besiege Syracusae',
+    expect(alertsOfDay(before, after, []).find((a) => a.kind === 'siegeBegan')?.text).toMatch(
+      /^Carthage and Syracusae besiege Syracusae: /,
     );
   });
   it('formats a sack beyond year one through dateText', () => {

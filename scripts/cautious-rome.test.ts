@@ -6,7 +6,7 @@ import type { GameState } from '../src/sim/state/game-state.ts';
 import { newGame } from '../src/sim/new-game.ts';
 import { executeOrder, type Order } from '../src/sim/orders/orders.ts';
 import type { Day } from '../src/sim/state/day.ts';
-import { warKey } from '../src/sim/state/war.ts';
+import { newWar, warKey } from '../src/sim/state/war.ts';
 import { expectConsistent } from '../src/sim/references.ts';
 import { limitsOf } from '../src/sim/systems/economy.ts';
 import { map, playCautiousRome, rome, warnedPowers, world } from './cautious-rome.ts';
@@ -310,5 +310,55 @@ describe('a Rome that fights back', () => {
     };
     expect(moves(false)).toBe(0);
     expect(moves(true)).toBeGreaterThan(0);
+  });
+});
+
+describe('the prepared Rome relieves a besieged city as its siege line advises', () => {
+  /** Carthage at war with Rome, its host of `men` spearmen at Capua, which it besieges on the first day played. */
+  function capuaBesiegedTomorrow(men: number, walls: number) {
+    const state = newGame(map, { seed: 1, player: 'rome' });
+    state.wars[warKey(rome, carthage)] = newWar(rome, carthage, state.day);
+    const capua = state.cities['capua' as CityId];
+    const army = Object.values(state.armies).find((a) => a.owner === carthage);
+    const spearmen = army && state.formations[army.formations[0] as never];
+    if (!capua || !army || !spearmen) throw new Error('no Capua or Carthage');
+    spearmen.men = men;
+    spearmen.morale = 1;
+    army.activity = { kind: 'idle', position: { ...capua.position } };
+    capua.walls = walls;
+    return state;
+  }
+
+  function marchesOnCapua(start: GameState): boolean {
+    const capua = start.cities['capua' as CityId];
+    let sent = false;
+    const end = playCautiousRome(
+      1,
+      3 / 365,
+      ({ accepted }) => {
+        sent ||= accepted.some(
+          (o) =>
+            o.kind === 'moveArmy' &&
+            capua !== undefined &&
+            Math.hypot(o.to.x - capua.position.x, o.to.y - capua.position.y) < 1,
+        );
+      },
+      {
+        peaceful: true,
+        answer: true,
+        follows: true,
+        guards: 'enough',
+        fights: true,
+        prepares: true,
+        start,
+      },
+    );
+    expectConsistent(end);
+    return sent;
+  }
+
+  it('marches when its army can reach the city within the days the line says it holds, and not when it cannot', () => {
+    expect(marchesOnCapua(capuaBesiegedTomorrow(6500, 200))).toBe(true);
+    expect(marchesOnCapua(capuaBesiegedTomorrow(6500, 60))).toBe(false);
   });
 });

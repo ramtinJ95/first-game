@@ -31,7 +31,7 @@ import {
 } from './names.ts';
 
 import { ALERT_KINDS } from './alert-kinds.generated.ts';
-import { cityDanger } from './city-danger.ts';
+import { cityDanger, cityHolds, holdingDays } from './city-danger.ts';
 import { importantBattle } from './battle-importance.ts';
 import { declarationNews } from './threat-news.ts';
 export { ALERT_KINDS };
@@ -272,7 +272,7 @@ export function alertsOfDay(
             after,
             siege.besiegers.filter((id) => after.armies[id]?.owner === player),
           )} ${verb} ${city.name}`
-        : `${ownersOf(after, siege.besiegers)} ${verb} ${city.name}`,
+        : `${ownersOf(after, siege.besiegers)} ${verb} ${city.name}${holdingText(after, city.id)}`,
       focus: { at: city.position, select: { kind: 'province', province: city.province } },
     });
   }
@@ -606,6 +606,16 @@ export function groupAlerts(alerts: readonly Alert[]): Alert[] {
     }
   }
   return grouped;
+}
+
+/** What the siege-began line of the player's own city adds: how long it holds, and what to do. */
+function holdingText(state: State, city: CityId): string {
+  const holds = cityHolds(state, city);
+  if (!holds) return '';
+  const days = holdingDays(holds);
+  const lasts =
+    days <= 0 ? 'these men can storm it now' : `it holds about ${daysText(days)} against these men`;
+  return `: ${lasts}. Relieve it with an army, or seek peace in Wars.`;
 }
 
 /** "2 Spearmen and Archers", by troop in the order they trained. */

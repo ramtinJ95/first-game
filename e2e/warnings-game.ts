@@ -16,6 +16,7 @@ import {
   withFormations,
 } from './support.ts';
 import { loadSave } from './watch.ts';
+import { cityDanger } from '../src/app/city-danger.ts';
 
 export function foodShortfall(): GameState {
   const state = startGame();
@@ -39,6 +40,20 @@ export function ownSiegeTomorrow(): GameState {
 export function ownCityInDangerTomorrow(): GameState {
   const state = playDays(ownSiegeTomorrow(), 1);
   required(state.cities['capua' as CityId]).foodDays = 8;
+  return state;
+}
+
+/** A siege of Capua that begins tomorrow by 6,500 Carthaginians, who can storm it once its walls wear down. */
+export function ownStormSiegeTomorrow(): GameState {
+  const state = ownSiegeTomorrow();
+  withFormations(state, armyOf(state, carthage), [['spearmen', 6500]]);
+  return state;
+}
+
+/** That siege on the eve of the day a storm comes within a week. */
+export function ownStormDangerTomorrow(): GameState {
+  let state = playDays(ownStormSiegeTomorrow(), 1);
+  while (!cityDanger(playDays(state, 1), 'capua' as CityId)) state = playDays(state, 1);
   return state;
 }
 

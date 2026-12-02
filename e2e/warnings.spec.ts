@@ -26,6 +26,7 @@ import {
   ownCityInDangerTomorrow,
   ownWallsDownTomorrow,
   ownSiegeTomorrow,
+  ownStormDangerTomorrow,
   foodShortUnlessWaiting,
   showOwnCity,
   slowFoodDeficit,
@@ -243,7 +244,12 @@ test('stance advice leaves the last battle row reachable at 1280x600', async ({ 
 });
 
 for (const [name, make, line] of [
-  ['begins', ownSiegeTomorrow, /besieges Capua/],
+  ['begins', ownSiegeTomorrow, /besieges Capua: it holds about \d+ days against these men/],
+  [
+    'nears a storm',
+    ownStormDangerTomorrow,
+    /Capua is in danger: a storm can take the city within 7 days at this strength/,
+  ],
   ['is about to fall', ownCityInDangerTomorrow, /Capua is in danger: 7 days of food/],
   [
     'begins on bare walls',
