@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import {
+  menBeforeEvenOdds,
   menBeforeStayingHome,
   armyOf,
   camera,
@@ -21,14 +22,14 @@ import type { Day } from '../../../src/sim/state/day.ts';
 import type { GameState } from '../../../src/sim/state/game-state.ts';
 import { defineScenario } from '../scenario.ts';
 
-/** `carthageNearsWar` on day 100 with `men` Carthaginians, on notice since day 80. */
+/** `carthageNearsWar` on day 100 with the Carthaginians of `men` at odds of 1.2 (`menBeforeEvenOdds`), on notice since day 80. */
 function carthageWith(men: number): GameState {
   const state = carthageNearsWar();
   state.day = 100 as Day;
   const punic = state.formations[armyOf(state, carthage).formations[0] as FormationId];
   const power = state.factions[carthage];
   if (!punic || !power) throw new Error('no Carthaginian army');
-  punic.men = menBeforeStayingHome(men, state.day);
+  punic.men = menBeforeEvenOdds(menBeforeStayingHome(men, state.day));
   power.noticeSince = 80 as Day;
   return state;
 }
@@ -39,10 +40,13 @@ function carthageWith(men: number): GameState {
  */
 function skirmishersInTraining(): GameState {
   const state = carthageWith(2000);
+  const punic = state.formations[armyOf(state, carthage).formations[0] as FormationId];
   const roman = state.formations[armyOf(state, rome).formations[0] as FormationId];
   const stores = state.factions[rome]?.stores;
   const roma = state.cities['roma' as CityId];
-  if (!roman || !stores || !roma) throw new Error('no Roman army or stores');
+  if (!punic || !roman || !stores || !roma) throw new Error('no armies, Roman stores or Roma');
+  // Pressure by field armies needs RIVAL_PRESSURE_ODDS, which RIVAL_ODDS leaves as it was.
+  punic.men = menBeforeStayingHome(2000, state.day);
   roman.men = 1000;
   stores.gold = 5000;
   stores.manpower = 5000;

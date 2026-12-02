@@ -1,22 +1,26 @@
 import { BUILD_PAYBACK_YEARS, buildingWorth } from '../src/sim/ai/build.ts';
-import { reserveOf, sorted } from '../src/sim/ai/situation.ts';
+import { reserveOf, sorted, strengthOf } from '../src/sim/ai/situation.ts';
+import { ATTACK_ODDS, GARRISON_ODDS } from '../src/sim/ai/thresholds.ts';
+import { factionName } from '../src/app/names.ts';
 import { buildRefusal } from '../src/sim/buildings/build.ts';
 import { BUILDING_KINDS, BUILDINGS, type BuildingKind } from '../src/sim/buildings/buildings.ts';
 import { readFileSync } from 'node:fs';
 import { decideAll } from '../src/sim/ai/decide.ts';
-import type { CityId, FactionId, TradeRouteId } from '../src/sim/ids.ts';
+import type { ArmyId, CityId, FactionId, TradeRouteId } from '../src/sim/ids.ts';
 import { parseMap } from '../src/sim/map.ts';
 import { newGame } from '../src/sim/new-game.ts';
 import { executeOrder, type Order } from '../src/sim/orders/orders.ts';
 import type { DayEvent } from '../src/sim/events.ts';
 import type { GameState } from '../src/sim/state/game-state.ts';
-import { adminShareOf } from '../src/sim/systems/economy.ts';
+import { adminShareOf, menOf } from '../src/sim/systems/economy.ts';
 import { tick } from '../src/sim/tick.ts';
 import * as routes from '../src/sim/trade/routes.ts';
 import { areAtWar } from '../src/sim/wars.ts';
 import { distance } from '../src/sim/world/find-path.ts';
 import { buildWorld, type World } from '../src/sim/world/world.ts';
-import { menDesertIfRaised, threatNewsOfDay } from '../src/app/threat-news.ts';
+import { declarationNews, menDesertIfRaised, threatNewsOfDay } from '../src/app/threat-news.ts';
+import { foodCapNewsOfDay } from '../src/app/food-cap.ts';
+import { canalSite } from '../src/ui/recruit-forecast.ts';
 import { GUARD_GOLD, guardRefusal, hireGuards } from '../src/sim/guards.ts';
 import { warReadiness } from '../src/sim/ai/war.ts';
 import { THREAT_WARN } from '../src/app/threat-news.ts';
@@ -27,7 +31,7 @@ import { WAR_REACH_KM } from '../src/sim/ai/thresholds.ts';
 import { limitsOf } from '../src/sim/systems/economy.ts';
 import { homeCapital } from '../src/sim/ai/situation.ts';
 import { NOTICE_DAYS, NOTICE_SHARE } from '../src/sim/ai/thresholds.ts';
-import { TROOPS, troopsFor } from '../src/sim/troops.ts';
+import { TROOPS, troopsFor, type Troop } from '../src/sim/troops.ts';
 import { peaceAnswer, peaceWish, warDamage } from '../src/sim/ai/peace.ts';
 import { GOLD_STEP, OFFER_GAP_DAYS } from '../src/sim/ai/thresholds.ts';
 import { standingOffer } from '../src/sim/peace/offer.ts';
@@ -45,6 +49,10 @@ const MODES = ['land', 'sea'] as const;
 const IMPROVE_PAYBACK_DAYS = 3 * 365;
 const TRADE_FLOOR = 600;
 const GUARD_CHECK_DAYS = 45;
+/** The gold the `prepares` Rome keeps when it raises troops in answer to a warning. */
+const PREPARED_FLOOR = 2000;
+/** How far over the least the AI's landing needs the `prepares` Rome keeps at its capital, as the power still grows. */
+const KEEP_MARGIN = 1.2;
 
 /** A city to hire at tomorrow: until no great power stands at THREAT_CLEAR there, or until it is full. */
 interface Threat {
@@ -76,6 +84,8 @@ export interface CautiousDay {
   accepted: readonly Order[];
   /** Of those, the orders it gave in answer to a warning or a war: the troop and the guards. */
   answered: readonly Order[];
+  /** The city of Rome's the last warning or declaration named, if any. */
+  front: CityId | undefined;
 }
 
 /**
@@ -98,6 +108,7 @@ export function playCautiousRome(
     follows = false,
     climbs = true,
     fights = false,
+    prepares = false,
     builds,
     drops = [],
     forbid = [],
@@ -125,6 +136,16 @@ export function playCautiousRome(
      * (`peaceWhenLosing`). False holds its armies through a war as before.
      */
     fights?: boolean;
+    /**
+     * Whether Rome prepares as the eighteenth play-through's tester did: at each warning it raises
+     * the dearest troop its food and gold allow, as many as they allow down to PREPARED_FLOOR gold, beside
+     * the guards and the march to the named city, and on the day a line names what feeds more
+     * men (the food-cap line, or a warning whose troop would desert) it builds it when it can.
+     * When a line says a power can also sail, it keeps at its capital, through the notice and the
+     * war, the armies nearest it until the power's armies, landed together, could not take it
+     * (`keptAtCapital`), and sends the rest to the city the line names.
+     */
+    prepares?: boolean;
     /** Rome's building orders for the day, in place of the AI's. */
     builds?: (state: GameState) => Order[];
     /** Kinds of Rome's AI orders it does not give, such as `recruit` for a ruler who raises men only to answer a warning. */
@@ -140,8 +161,13 @@ export function playCautiousRome(
   const told = new Set<string>();
   let answering: { city: CityId; until: number; raise: boolean } | undefined;
   let warnedAt: CityId | undefined;
+  /** The city of Rome's the last warning or declaration named. */
+  let front: CityId | undefined;
   const named = new Set<CityId>();
   let threatened: Threat[] = [];
+  let feed: Order | undefined;
+  /** The powers a line said can also sail, and the day Rome's heed of it ends unless they are at war with it. */
+  const sailing = new Map<FactionId, number>();
   let state: GameState = start ?? newGame(map, { seed, player: 'rome' });
   const ledger = new Map<TradeRouteId, { paid: number; received: number; deliveries: number }>();
   for (let day = 0; day < years * 365; day++) {
@@ -169,9 +195,23 @@ export function playCautiousRome(
     if (answering && state.day >= answering.until) answering = undefined;
     const enemies = fights ? enemiesOf(state) : [];
     const fighting = enemies.length > 0;
-    const answers = (
-      answering ? answerOrders(state, answering.city, answering.raise, follows) : []
-    ).filter((order) => !fighting || !MOVES.has(order.kind));
+    // The heed lasts the notice's days, and on while the power stays at war or on notice.
+    for (const [power, until] of sailing)
+      if (
+        state.day >= until &&
+        !areAtWar(state, power, rome) &&
+        (warReadiness(state, world, power, rome)?.readiness ?? 0) < NOTICE_SHARE
+      )
+        sailing.delete(power);
+    const kept = keptAtCapital(state, [...sailing.keys()]);
+    const answers = [
+      ...(answering
+        ? answerOrders(state, answering.city, answering.raise, follows, prepares, kept)
+        : []
+      ).filter((order) => !fighting || !MOVES.has(order.kind)),
+      // While the answer holds every army at the warned city, it sends the kept ones home itself.
+      ...(fighting || !answering ? keepOrders(state, kept) : []),
+    ];
     if (answering) answering.raise = false;
     // The reader plans its hires on the day as the answer and the trade before them leave it.
     const earlier = [...answers, ...trade];
@@ -190,13 +230,14 @@ export function playCautiousRome(
                 )
               : [];
     threatened = [];
-    orders.unshift(...trade, ...hires, ...(builds?.(state) ?? []));
-    if (answering && !fighting) {
-      // Every army of Rome is held at the warned city, so no order of the AI moves one away.
-      for (let i = orders.length - 1; i >= 0; i--) {
-        const order = orders[i];
-        if (order && order.faction === rome && MOVES.has(order.kind)) orders.splice(i, 1);
-      }
+    orders.unshift(...trade, ...hires, ...(builds?.(state) ?? []), ...(feed ? [feed] : []));
+    feed = undefined;
+    // Every army of Rome is held at the warned city, and every army kept at the capital there, so no order of the AI moves one away.
+    for (let i = orders.length - 1; i >= 0; i--) {
+      const order = orders[i];
+      if (!order || order.faction !== rome || !MOVES.has(order.kind)) continue;
+      if ((answering && !fighting) || ('army' in order && kept.has(order.army)))
+        orders.splice(i, 1);
     }
     orders.unshift(...answers);
     const offer = enemies.map((enemy) => peaceWhenLosing(state, enemy)).find((o) => o);
@@ -254,7 +295,22 @@ export function playCautiousRome(
       }
       if (!route || (route.owner !== rome && route.partner !== rome)) ledger.delete(id);
     }
-    for (const alert of threatNewsOfDay(state, next, world, told, undefined, true, climbs)) {
+    const news = threatNewsOfDay(state, next, world, told, undefined, true, climbs);
+    if (prepares) {
+      const line = foodCapNewsOfDay(state, next, world, told, news);
+      for (const key of line.told) told.add(key);
+      const fix = canalSite(next, undefined);
+      if (
+        fix &&
+        [...line.alerts, ...news].some((alert) => alert.text.includes(BUILDINGS[fix.kind].name))
+      )
+        feed = { kind: 'build', faction: rome, city: fix.city.id, building: fix.kind };
+    }
+    for (const alert of news) {
+      if (prepares)
+        for (const power of Object.values(next.factions))
+          if (alert.text.includes(`${factionName(next, power.id)} can also sail: `))
+            sailing.set(power.id, next.day + NOTICE_DAYS);
       // The end of a war that held a power back advises nothing; a climb it brings stops the game itself.
       if (alert.kind === 'heldWarEnded') continue;
       // A warning that ran the game on names nothing new to do.
@@ -269,8 +325,10 @@ export function playCautiousRome(
           until: next.day + NOTICE_DAYS,
           raise:
             !follows ||
+            prepares ||
             (alert.kind === 'warThreat' && !/ in training muster (on|by) /.test(alert.text)),
         };
+      front = warnedAt ?? front;
       if (warnedAt) {
         named.delete(warnedAt);
         named.add(warnedAt);
@@ -281,6 +339,15 @@ export function playCautiousRome(
     for (const event of events) {
       if (event.kind !== 'warDeclared' || event.against !== rome) continue;
       if (next.factions[event.by]?.kind !== 'greatPower') continue;
+      const declared = declarationNews(state, next, world, event.by);
+      if (prepares && declared.text.includes(' can also sail: '))
+        sailing.set(event.by, next.day + NOTICE_DAYS);
+      const at = declared.at;
+      front =
+        Object.values(next.cities).find(
+          (city) =>
+            at && city.owner === rome && city.position.x === at.x && city.position.y === at.y,
+        )?.id ?? front;
       const reach = inReach(next, event.by);
       if (guards === 'war' && reach[0]) threatened.push({ city: reach[0], until: 'three' });
       if (guards === 'warned') for (const city of reach) threatened.push({ city, until: 'full' });
@@ -292,6 +359,7 @@ export function playCautiousRome(
       events,
       accepted,
       answered: accepted.filter((order) => given.has(order)),
+      front,
     });
     state = next;
     if (state.factions[rome]?.defeatedOn !== null) break;
@@ -421,13 +489,30 @@ function peaceWhenLosing(
  * troop it can afford at its capital, and for the notice's days it holds every army of its
  * own that is not in a battle or a siege at the city the warning names.
  */
-function answerOrders(state: GameState, city: CityId, raise: boolean, fed = false): Order[] {
+function answerOrders(
+  state: GameState,
+  city: CityId,
+  raise: boolean,
+  fed = false,
+  prepares = false,
+  kept: ReadonlySet<ArmyId> = new Set(),
+): Order[] {
   const orders: Order[] = [];
   const at = state.cities[city];
   if (!at || at.owner !== rome) return orders;
   const stores = state.factions[rome]?.stores;
   const capital = homeCapital(state, world, rome);
-  if (raise && stores && capital) {
+  if (raise && stores && capital && prepares) {
+    const affords = (troop: Troop, n: number) =>
+      stores.gold - n * TROOPS[troop].recruit.gold >= PREPARED_FLOOR &&
+      n * TROOPS[troop].recruit.men <= stores.manpower &&
+      !menDesertIfRaised(state, world, troop, capital.id, n);
+    const troop = troopsFor(rome)
+      .sort((a, b) => TROOPS[b].recruit.gold - TROOPS[a].recruit.gold)
+      .find((t) => affords(t, 1));
+    for (let n = 1; troop && affords(troop, n); n++)
+      orders.push({ kind: 'recruit', faction: rome, city: capital.id, troop });
+  } else if (raise && stores && capital) {
     const troop = troopsFor(rome)
       .sort((a, b) => TROOPS[a].recruit.gold - TROOPS[b].recruit.gold)
       .find(
@@ -438,15 +523,72 @@ function answerOrders(state: GameState, city: CityId, raise: boolean, fed = fals
   }
   for (const army of Object.values(state.armies)) {
     if (army.owner !== rome) continue;
-    const { activity } = army;
-    if (activity.kind !== 'idle' && activity.kind !== 'marching') continue;
-    const here = activity.kind === 'idle' ? activity.position : undefined;
-    if (here && distance(here, at.position) <= 5) continue;
-    const bound = activity.kind === 'marching' ? activity.waypoints.at(-1) : undefined;
-    if (bound && distance(bound, at.position) <= 5) continue;
-    orders.push({ kind: 'moveArmy', faction: rome, army: army.id, to: { ...at.position } });
+    const to = kept.has(army.id) && capital ? capital : at;
+    const order = moveTo(army, to.position);
+    if (order) orders.push(order);
   }
   return orders;
+}
+
+/** The order that sends an idle or marching army of Rome's to a place, unless it stands there or is bound there. */
+function moveTo(
+  army: GameState['armies'][ArmyId],
+  to: { x: number; y: number },
+): Order | undefined {
+  const { activity } = army;
+  if (activity.kind !== 'idle' && activity.kind !== 'marching') return undefined;
+  const here = activity.kind === 'idle' ? activity.position : undefined;
+  if (here && distance(here, to) <= 5) return undefined;
+  const bound = activity.kind === 'marching' ? activity.waypoints.at(-1) : undefined;
+  if (bound && distance(bound, to) <= 5) return undefined;
+  return { kind: 'moveArmy', faction: rome, army: army.id, to: { ...to } };
+}
+
+/** The orders that bring the armies kept at the capital back to it. */
+function keepOrders(state: GameState, kept: ReadonlySet<ArmyId>): Order[] {
+  const capital = homeCapital(state, world, rome);
+  if (!capital) return [];
+  return [...kept].flatMap((id) => {
+    const army = state.armies[id];
+    const order = army && moveTo(army, capital.position);
+    return order ? [order] : [];
+  });
+}
+
+/**
+ * The armies of Rome the `prepares` Rome keeps at its capital against the powers a line said
+ * can also sail. The AI sets out for a city only with GARRISON_ODDS times its garrison in men and
+ * ATTACK_ODDS times the strength of the armies at it, so against a power whose armies together
+ * could meet the garrison, Rome keeps, nearest the capital first, armies of KEEP_MARGIN times the
+ * strength those armies, landed as one, would have to outweigh. None against a power whose
+ * armies the garrison alone outnumbers.
+ */
+function keptAtCapital(state: GameState, powers: readonly FactionId[]): Set<ArmyId> {
+  const kept = new Set<ArmyId>();
+  const capital = homeCapital(state, world, rome);
+  if (!capital || powers.length === 0) return kept;
+  let needed = 0;
+  for (const power of powers) {
+    const armies = Object.values(state.armies).filter((army) => army.owner === power);
+    const men = armies.reduce((sum, army) => sum + menOf(state, army), 0);
+    if (men < GARRISON_ODDS * capital.garrison) continue;
+    const strength = armies.reduce((sum, army) => sum + strengthOf(state, army), 0);
+    needed = Math.max(needed, (KEEP_MARGIN * strength) / ATTACK_ODDS);
+  }
+  const place = (army: GameState['armies'][ArmyId]) =>
+    army.activity.kind === 'idle' || army.activity.kind === 'marching'
+      ? distance(army.activity.position, capital.position)
+      : Infinity;
+  const ours = sorted(state.armies)
+    .filter((army) => army.owner === rome && Number.isFinite(place(army)))
+    .sort((a, b) => place(a) - place(b));
+  let held = 0;
+  for (const army of ours) {
+    if (held >= needed) break;
+    kept.add(army.id);
+    held += strengthOf(state, army);
+  }
+  return kept;
 }
 
 /**

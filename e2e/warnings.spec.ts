@@ -24,6 +24,7 @@ import {
   foodShortfall,
   loadWarnings,
   ownCityInDangerTomorrow,
+  ownWallsDownTomorrow,
   ownSiegeTomorrow,
   foodShortUnlessWaiting,
   showOwnCity,
@@ -244,6 +245,11 @@ test('stance advice leaves the last battle row reachable at 1280x600', async ({ 
 for (const [name, make, line] of [
   ['begins', ownSiegeTomorrow, /besieges Capua/],
   ['is about to fall', ownCityInDangerTomorrow, /Capua is in danger: 7 days of food/],
+  [
+    'begins on bare walls',
+    ownWallsDownTomorrow,
+    /Capua is in danger: the walls are down; a storm can take the city/,
+  ],
 ] as const) {
   test(`an own city pauses on the day its siege ${name}`, async ({ page }) => {
     await openGame(page, { pauses: true });

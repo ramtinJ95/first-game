@@ -50,6 +50,15 @@ function pressedByField(): GameState {
   return start;
 }
 
+/** Carthage on notice as in `carthageAt`, with Rome's legion in the field between Roma and Capua, away from any garrison's walls. */
+function legionInTheField(men: number): GameState {
+  const state = carthageAt(men);
+  const legion = state.armies[f.romanArmy];
+  if (!legion) throw new Error('no Roman army');
+  legion.activity = { kind: 'idle', position: { x: 2575, y: 2392 } };
+  return state;
+}
+
 const raise: Order = { kind: 'recruit', faction: f.rome, city: f.roma, troop: 'spearmen' };
 
 const hireAt = (city: CityId): Order => ({ kind: 'hireGuards', faction: f.rome, city });
@@ -165,12 +174,12 @@ describe('the news of what an answer to a warning bought', () => {
   });
 
   it('tells of a peace without the city the warning named, which without the guards would have fallen, crediting only the bands the rules took', () => {
-    const start = carthageAt(3000);
+    const start = legionInTheField(3000);
     const front = warReadiness(start, world, carthage, f.rome)?.front;
     if (!front) throw new Error('Carthage weighs no city of Rome');
     const answer = (day: number) =>
       day === 100 ? [hireAt(front), hireAt(front), hireAt(front)] : [];
-    const ignored = play(structuredClone(start), 100, () => []);
+    const ignored = play(structuredClone(start), 250, () => []);
     const fell = fellOn(ignored, front);
     expect(declaredOn(ignored, carthage)).toBe(110);
     expect(fell).toBeDefined();
@@ -258,10 +267,10 @@ describe('the news of what an answer to a warning bought', () => {
   });
 
   it('tells of a war put off and then of a peace without the city, which without the guards fell first', () => {
-    const start = carthageAt(2400);
+    const start = legionInTheField(2400);
     const front = warReadiness(start, world, carthage, f.rome)?.front;
     if (!front) throw new Error('Carthage weighs no city of Rome');
-    const ignored = play(structuredClone(start), 110, () => []);
+    const ignored = play(structuredClone(start), 250, () => []);
     const fell = fellOn(ignored, front);
     expect(declaredOn(ignored, carthage)).toBe(110);
     expect(fell).toBeDefined();

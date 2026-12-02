@@ -63,6 +63,9 @@ function facingOff(romanMen: number, punicMen: number) {
   }
   const spears = state.formations[f.citizenSpears];
   if (spears) spears.men = punicMen;
+  // The armies alone decide these battles: Roma's garrison would fight beside its army.
+  const roma = state.cities[f.roma];
+  if (roma) roma.garrison = 0;
   return state;
 }
 

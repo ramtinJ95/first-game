@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import {
+  menBeforeEvenOdds,
   menBeforeStayingHome,
   armyOf,
   camera,
@@ -24,14 +25,14 @@ import { defineScenario } from '../scenario.ts';
 
 const WIDE = { width: 1280, height: 720 };
 
-/** Carthage as in `carthageNearsWar` with 6,000 men, at full strength against Roma, on notice for 20 days. */
+/** Carthage as in `carthageNearsWar` with the strength of 6,000 men at odds of 1.2, at full strength against Roma, on notice for 20 days. */
 function carthageTooStrongForOneBand(): GameState {
   const state = carthageNearsWar();
   state.day = 100 as Day;
   const punic = state.formations[armyOf(state, carthage).formations[0] as FormationId];
   const power = state.factions[carthage];
   if (!punic || !power) throw new Error('no Carthaginian army');
-  punic.men = menBeforeStayingHome(6000, state.day);
+  punic.men = menBeforeEvenOdds(menBeforeStayingHome(6000, state.day));
   power.noticeSince = 80 as Day;
   return state;
 }

@@ -4,7 +4,7 @@ import type { GameState } from '../sim/state/game-state.ts';
 import { menOf } from '../sim/systems/economy.ts';
 import { BLOCKADE_ODDS, wallWear } from '../sim/systems/sieges.ts';
 
-/** A week's notice, before bare walls can surrender on any day. */
+/** A week's notice, before the food runs out or the walls fall to where a storm can take the city. */
 export const CITY_NOTICE_DAYS = 7;
 
 export function cityDanger(game: DeepReadonly<GameState>, id: CityId): string | undefined {
@@ -18,7 +18,7 @@ export function cityDanger(game: DeepReadonly<GameState>, id: CityId): string | 
   const wear = wallWear(game, armies);
   if (wear > 0 && city.walls <= wear * CITY_NOTICE_DAYS) {
     return city.walls <= 0
-      ? 'the walls are down; the garrison can surrender any day'
+      ? 'the walls are down; a storm can take the city'
       : `the walls may collapse within ${Math.ceil(city.walls / wear)} days at this strength`;
   }
   return undefined;

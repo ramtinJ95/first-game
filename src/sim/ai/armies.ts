@@ -3,7 +3,7 @@ import type { ArmyId, CityId, FactionId } from '../ids.ts';
 import type { Order } from '../orders/orders.ts';
 import type { MapPoint } from '../state/map-point.ts';
 import { RALLY_DISTANCE } from '../systems/economy.ts';
-import { ENGAGEMENT_DISTANCE } from '../systems/battles.ts';
+import { ENGAGEMENT_DISTANCE, wallStrength } from '../systems/battles.ts';
 import { BLOCKADE_ODDS, defendersAt, SALLY_SHARE, SIEGE_DISTANCE } from '../systems/sieges.ts';
 import { armyKmPerDay, marchDays, MAX_MARCH_DAYS, travelDaysAlong } from '../march.ts';
 import { embarkationAt } from '../orders/embark.ts';
@@ -67,7 +67,10 @@ export function endOverlongMarches({ state, faction }: Context): Order[] {
     .map((army) => ({ kind: 'halt', faction, army: army.id }));
 }
 
-/** Retreats every army of the faction whose side in its battle has fallen below RETREAT_ODDS of the enemy. */
+/**
+ * Retreats every army of the faction whose side in its battle, with the garrisons that fight
+ * beside it from their walls, has fallen below RETREAT_ODDS of the enemy's.
+ */
 export function retreats({ state, faction }: Context): Order[] {
   const orders: Order[] = [];
   for (const army of sorted(state.armies)) {
@@ -76,11 +79,13 @@ export function retreats({ state, faction }: Context): Order[] {
     if (!battle) continue;
     const ours = battle.attackers.includes(army.id) ? battle.attackers : battle.defenders;
     const theirs = ours === battle.attackers ? battle.defenders : battle.attackers;
-    const side = (ids: readonly ArmyId[]) =>
-      ids.reduce((sum, id) => {
-        const other = state.armies[id];
-        return sum + (other ? strengthOf(state, other) : 0);
-      }, 0);
+    const side = (ids: readonly ArmyId[]) => {
+      const armies = ids.flatMap((id) => state.armies[id] ?? []);
+      return (
+        armies.reduce((sum, other) => sum + strengthOf(state, other), 0) +
+        wallStrength(state, armies)
+      );
+    };
     if (side(ours) < RETREAT_ODDS * side(theirs)) {
       orders.push({ kind: 'retreat', faction, army: army.id });
     }

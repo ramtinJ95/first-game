@@ -625,6 +625,23 @@ describe('a great power', () => {
       expect(battle(1000)).not.toContain('retreat');
     });
 
+    test('holds a battle at its own walls that it would retreat from in the field, counting the garrison beside it', () => {
+      const battle = (at: { x: number; y: number }) => {
+        const state = buildFixture();
+        declare(state, f.carthage, f.rome);
+        place(state, f.romanArmy, at);
+        place(state, f.punicArmy, { x: at.x + 5, y: at.y });
+        setMen(state, f.hastati, 800);
+        setMen(state, f.equites, 1);
+        setMen(state, f.citizenSpears, 3000);
+        const fighting = tick(state, [], world).state;
+        expect(army(fighting, f.romanArmy).activity.kind).toBe('inBattle');
+        return kinds(decide(fighting, f.rome));
+      };
+      expect(battle(BETWEEN)).toContain('retreat');
+      expect(battle(ROMA)).not.toContain('retreat');
+    });
+
     test('keeps an army at the capital while an enemy army marches near it', () => {
       const state = buildFixture();
       declare(state, f.rome, f.carthage);

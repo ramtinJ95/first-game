@@ -125,8 +125,10 @@ export function stalePeaceForecast() {
   state.wars[warKey(rome, macedon)] = newWar(rome, macedon, 1 as Day);
   const roman = armyOf(state, rome);
   const enemy = armyOf(state, macedon);
-  roman.activity = { kind: 'idle', position: cityPoint('ariminum') };
-  enemy.activity = { kind: 'idle', position: cityPoint('ariminum') };
+  // West of Ariminum, beyond the reach of its garrison, so the armies alone fight.
+  const field = { x: cityPoint('ariminum').x - 15, y: cityPoint('ariminum').y };
+  roman.activity = { kind: 'idle', position: field };
+  enemy.activity = { kind: 'idle', position: { ...field } };
   for (const id of roman.formations) {
     const formation = state.formations[id];
     if (formation) formation.men = Math.min(formation.men, 200);

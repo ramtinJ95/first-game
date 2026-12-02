@@ -1,4 +1,4 @@
-import { STAY_HOME_CAP, STAY_HOME_PER_YEAR } from '../src/sim/ai/thresholds.ts';
+import { RIVAL_ODDS, STAY_HOME_CAP, STAY_HOME_PER_YEAR } from '../src/sim/ai/thresholds.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, type Page } from '@playwright/test';
@@ -24,7 +24,7 @@ import {
   type FormationId,
 } from '../src/sim/ids.ts';
 import { removeRecord } from '../src/sim/records.ts';
-import type { Troop } from '../src/sim/troops.ts';
+import { TROOPS, type Troop } from '../src/sim/troops.ts';
 import { parseMap, type PowerId } from '../src/sim/map.ts';
 import { newGame } from '../src/sim/new-game.ts';
 import type { Order } from '../src/sim/orders/orders.ts';
@@ -176,16 +176,16 @@ export function battleAt(state: GameState, city: string) {
 }
 
 /**
- * Rome's army stands beside its own city, at war with Carthage, and a Carthaginian army
- * of the given men, two thirds spearmen and a third heavy cavalry, stands 10 km east of
- * it, so they fight the next day.
+ * Rome's army stands 12 km east of its own city, out of reach of the garrison on its walls,
+ * at war with Carthage, and a Carthaginian army of the given men, two thirds spearmen and a
+ * third heavy cavalry, stands 10 km east of it, so they fight the next day.
  */
 export function outnumberedAt(state: GameState, city: string, enemyMen: number) {
   const target = state.cities[city as CityId];
   if (!target || target.owner !== rome) throw new Error(`${city} is not a city of Rome`);
   declareWar(state, rome, carthage);
   const at = target.position;
-  armyOf(state, rome).activity = { kind: 'idle', position: { x: at.x + 2, y: at.y } };
+  armyOf(state, rome).activity = { kind: 'idle', position: { x: at.x + 12, y: at.y } };
   const invaders = 'army-invaders' as ArmyId;
   const formations = [
     { id: 'formation-invaders-spears' as FormationId, troop: 'spearmen', share: 2 / 3 },
@@ -207,7 +207,7 @@ export function outnumberedAt(state: GameState, city: string, enemyMen: number) 
     formations: formations.map(({ id }) => id),
     stance: 'holdTheLine',
     generalSkill: 3,
-    activity: { kind: 'idle', position: { x: at.x + 12, y: at.y } },
+    activity: { kind: 'idle', position: { x: at.x + 22, y: at.y } },
   };
   return invaders;
 }
@@ -673,7 +673,8 @@ export function romaBandLeavesTomorrow(): GameState {
 
 /**
  * Carthage holds eight minor cities west of Carthago beside its homeland, twelve in all,
- * keeps a truce with every minor, and has 5,300 spearmen, beside a Rome of 4,000 spearmen
+ * keeps a truce with every minor, and has the spearmen that gave it the share 5,300 did at odds of
+ * 1.2 (`menBeforeEvenOdds`), beside a Rome of 4,000 spearmen
  * whose treasury is full, so tomorrow Carthage nears the strength it needs to declare war
  * on Rome and the news tells it.
  */
@@ -701,7 +702,7 @@ export function carthageNearsWar(): GameState {
   const limit = limitsOf(state).get(rome);
   const stores = state.factions[rome]?.stores;
   if (!punic || !roman || !limit || !stores) throw new Error('no armies or Roman stores');
-  punic.men = 5300;
+  punic.men = menBeforeEvenOdds(5300);
   roman.men = 4000;
   stores.gold = limit.gold;
   return state;
@@ -1175,4 +1176,18 @@ export function twoNearWarAtWar(): GameState {
  */
 export function menBeforeStayingHome(men: number, day: number): number {
   return Math.round(men * (1 - Math.min(STAY_HOME_CAP, (day / 365) * STAY_HOME_PER_YEAR)));
+}
+
+const perMan = (troop: Troop) => Math.sqrt(TROOPS[troop].attack * TROOPS[troop].defence);
+/** The strength of the 300 Light cavalry every power starts with beside its spearmen, in spearmen. */
+const START_CAVALRY = (300 * perMan('lightCavalry')) / perMan('spearmen');
+
+/**
+ * The spearmen, beside `cavalry`, that give a great power the share against Rome the given
+ * spearmen gave it when it needed 1.2 times a rival great power's strength: the saves were
+ * measured before RIVAL_ODDS fell to 1. An army that a war holds back from the power's strength
+ * is scaled alike, with no cavalry.
+ */
+export function menBeforeEvenOdds(men: number, cavalry = START_CAVALRY): number {
+  return Math.round(((men + cavalry) * RIVAL_ODDS) / 1.2 - cavalry);
 }

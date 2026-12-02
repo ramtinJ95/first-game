@@ -197,19 +197,34 @@ describe('a day of siege', () => {
     expectConsistent(fallen);
   });
 
-  test('a city with its walls down gives up on a roll of the generator, and never on its own', () => {
+  test('a city with its walls down holds while it has food, then gives up on a roll before its garrison starves', () => {
+    const food = 10;
     const state = besiegingCapua();
     cityOf(state, FIXTURE.capua).walls = 0;
+    cityOf(state, FIXTURE.capua).foodDays = food;
     let days = 0;
     let current = state;
     while (cityOf(current, FIXTURE.capua).owner === FIXTURE.rome) {
       current = tick(current, [], world).state;
       days += 1;
     }
+    expect(days).toBeGreaterThan(food);
+    expect(days).toBeLessThan(food + 1 / HUNGER_SHARE);
     expect(cityOf(current, FIXTURE.capua).garrison).toBe(NEW_GARRISON);
-    expect(days).toBeLessThan(CITY_DEFENCES.greatPowerCity.foodDays);
     expect(cityOf(current, FIXTURE.capua).owner).toBe(FIXTURE.carthage);
     expectConsistent(current);
+  });
+
+  test('a city with its walls down and its garrison whole holds through the days its food lasts', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const state = besiegingCapua(seed);
+      cityOf(state, FIXTURE.capua).walls = 0;
+      const food = cityOf(state, FIXTURE.capua).foodDays;
+      const held = play(state, Math.floor(food) - 1);
+      expect(cityOf(held, FIXTURE.capua).owner).toBe(FIXTURE.rome);
+      expect(cityOf(held, FIXTURE.capua).garrison).toBe(cityOf(state, FIXTURE.capua).garrison);
+      expectConsistent(held);
+    }
   });
 
   test('the city goes to the faction whose army has besieged it longest', () => {
@@ -482,7 +497,8 @@ describe('relief', () => {
   function reliefOf(men: number): { state: GameState; relief: ArmyId } {
     let state = besiegingCapua();
     state = play(state, 10);
-    const relief = addArmy(state, 'army-relief', FIXTURE.rome, men, { x: 2648.8, y: 2448.3 });
+    // Out of the garrison's reach, so the relief fights alone.
+    const relief = addArmy(state, 'army-relief', FIXTURE.rome, men, { x: 2651.8, y: 2448.3 });
     return { state, relief };
   }
 
@@ -591,15 +607,18 @@ describe('a city that changes hands', () => {
     expectConsistent(current);
   });
 
-  test('a city that gives up with fuller stores keeps them', () => {
+  test('a city stormed with fuller stores keeps them', () => {
     const state = besiegingCapua();
     const capua = cityOf(state, FIXTURE.capua);
     capua.foodDays = CITY_DEFENCES.greatPowerCity.foodDays * 0.8;
     capua.walls = 0;
-    let current = state;
-    while (cityOf(current, FIXTURE.capua).owner === FIXTURE.rome) {
-      current = tick(current, [], world).state;
-    }
+    capua.garrison = 100;
+    const current = tick(
+      play(state, 1),
+      [{ kind: 'storm', faction: FIXTURE.carthage, city: FIXTURE.capua }],
+      world,
+    ).state;
+    expect(cityOf(current, FIXTURE.capua).owner).toBe(FIXTURE.carthage);
     expect(cityOf(current, FIXTURE.capua).foodDays).toBeGreaterThan(
       CITY_DEFENCES.greatPowerCity.foodDays * 0.7,
     );

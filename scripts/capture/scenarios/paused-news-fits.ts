@@ -8,6 +8,7 @@ import {
   fiveFleetsOnRoma,
   macedonDeclaresWar,
   macedonNearsWar,
+  menBeforeEvenOdds,
   openGame,
   outnumberedAt,
   pause,
@@ -215,8 +216,8 @@ function fromSave(text: string): { state: GameState; told: readonly string[] } {
 const longest = fromSave(carthageClimbs(8, 2));
 
 /**
- * The longest stops of all: Carthage of 6,500 held back by its war with Lepcis Magna
- * (`carthageHeldByLepcis`), with two bands at Roma that stop counting on day 101, so the day's
+ * The longest stops of all: Carthage of 6,500 at odds of 1.2 (`menBeforeEvenOdds`) held back by
+ * its war with Lepcis Magna (`carthageHeldByLepcis`), with two bands at Roma that stop counting on day 101, so the day's
  * stop tells the lapsed guards, the treasury, the food and the war that holds it back.
  * - `climb`: on notice since day 60, its last stop on day 70 8 points or more below its share without the guards, a band of THREAT_BAND lower.
  * - `reminder`: on notice since day 10 and warned on day 17, a warning a stop of day 5 spared, so the day's stop is its reminder.
@@ -233,7 +234,7 @@ function heldStop(play: 'climb' | 'reminder' | 'first'): {
   if (!punic || !spearmen || !roma) throw new Error('no Carthage or Roma');
   punic.noticeSince = (play === 'climb' ? 60 : play === 'reminder' ? 10 : 93) as Day;
   // Enough that the two bands leave it on notice: Lepcis Magna's army holds back 3,000 of its men.
-  spearmen.men = 6500;
+  spearmen.men = menBeforeEvenOdds(6500);
   const bare = structuredClone(state);
   roma.guards = [0, 1].map(() => ({ until: (101 - GUARD_DETER_DAYS + GUARD_DAYS) as Day }));
   roma.garrison += 2 * GUARD_BAND;

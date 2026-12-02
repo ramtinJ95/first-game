@@ -27,7 +27,7 @@ export const WAR_ODDS = 2;
  * The most odds a power needs against a rival great power, so that rivals press each
  * other, and a player who stays at home, while minor cities are still left.
  */
-export const RIVAL_ODDS = 1.2;
+export const RIVAL_ODDS = 1;
 /**
  * A power at war with no great power declares on a great-power neighbour that has kept
  * to its homeland once its own armies outweigh that neighbour's this many times.

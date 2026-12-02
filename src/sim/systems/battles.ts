@@ -6,6 +6,7 @@ import { removeRecord } from '../records.ts';
 import { bonusOf } from '../signatures.ts';
 import { nextRandom } from '../rng.ts';
 import type { Army, Stance } from '../state/army.ts';
+import type { DeepReadonly } from '../deep-readonly.ts';
 import type { Battle } from '../state/battle.ts';
 import type { Formation } from '../state/formation.ts';
 import type { GameState } from '../state/game-state.ts';
@@ -16,6 +17,8 @@ import type { World } from '../world/world.ts';
 import { FASTEST_PACE, TROOPS } from '../troops.ts';
 import { recordBattleLosses, recordLoss } from '../peace/war-record.ts';
 import { areAtWar } from '../wars.ts';
+import { SIEGE_DISTANCE } from './sieges.ts';
+import type { Troop } from '../troops.ts';
 
 /**
  * Armies at war this close, in kilometres, lock into a battle. It is a day's march of
@@ -335,6 +338,61 @@ interface Fighter {
   army: Army;
 }
 
+/** The troop a garrison fights as from its walls. */
+export const GARRISON_TROOP: Troop = 'spearmen';
+
+/**
+ * The garrison of each city of the armies' owners that one of them fights at, within
+ * SIEGE_DISTANCE, with the first such army: it strikes from the walls beside that army as
+ * GARRISON_TROOP, under the army's stance and general, and takes no losses, since the walls
+ * take the blows aimed at it. A siege wears it down, not a battle.
+ */
+export function wallsBeside<A extends DeepReadonly<Army>>(
+  state: DeepReadonly<GameState>,
+  armies: readonly A[],
+): { army: A; men: number }[] {
+  const beside = new Map<string, { army: A; men: number }>();
+  for (const army of armies) {
+    if (army.activity.kind !== 'inBattle') continue;
+    const at = army.activity.position;
+    for (const city of sortedValues(state.cities)) {
+      if (beside.has(city.id) || city.owner !== army.owner || city.garrison <= 0) continue;
+      if (distance(city.position, at) > SIEGE_DISTANCE) continue;
+      beside.set(city.id, { army, men: Math.floor(city.garrison) });
+    }
+  }
+  return [...beside.values()];
+}
+
+/** What the garrisons beside the armies weigh in a battle, in the AI's strength: men times the mean of attack and defence, raised by the general. */
+export function wallStrength(
+  state: DeepReadonly<GameState>,
+  armies: readonly DeepReadonly<Army>[],
+): number {
+  const troop = TROOPS[GARRISON_TROOP];
+  return wallsBeside(state, armies).reduce(
+    (sum, { army, men }) =>
+      sum + men * Math.sqrt(troop.attack * troop.defence) * generalFactor(army),
+    0,
+  );
+}
+
+/** The garrisons beside the fighters, each as a formation of the army it stands beside. */
+function garrisonsBeside(state: GameState, fighters: readonly Fighter[]): Fighter[] {
+  const first = new Map<Army, Formation>();
+  for (const { army, formation } of fighters) if (!first.has(army)) first.set(army, formation);
+  return wallsBeside(state, [...first.keys()]).map(({ army, men }) => ({
+    army,
+    formation: {
+      id: first.get(army)?.id ?? (army.formations[0] as Formation['id']),
+      army: army.id,
+      troop: GARRISON_TROOP,
+      men,
+      morale: 1,
+    },
+  }));
+}
+
 /** Both sides strike at once: every loss is worked out before any is taken. */
 function fightOneDay(state: GameState, id: BattleId) {
   const battle = state.battles[id];
@@ -344,6 +402,10 @@ function fightOneDay(state: GameState, id: BattleId) {
   const attackerMen = sumMen(attackers);
   const defenderMen = sumMen(defenders);
   if (attackerMen === 0 || defenderMen === 0) return;
+  const attackerWalls = garrisonsBeside(state, attackers);
+  const defenderWalls = garrisonsBeside(state, defenders);
+  const attackerSide = attackerMen + sumMen(attackerWalls);
+  const defenderSide = defenderMen + sumMen(defenderWalls);
 
   const losses = new Map<Formation, number>();
   const strike = (from: Fighter[], at: Fighter[], atMen: number) => {
@@ -373,8 +435,8 @@ function fightOneDay(state: GameState, id: BattleId) {
       }
     }
   };
-  strike(attackers, defenders, defenderMen);
-  strike(defenders, attackers, attackerMen);
+  strike([...attackers, ...attackerWalls], [...defenders, ...defenderWalls], defenderSide);
+  strike([...defenders, ...defenderWalls], [...attackers, ...attackerWalls], attackerSide);
 
   const shareLost = (fighters: Fighter[], men: number) =>
     fighters.reduce((sum, { formation }) => sum + (losses.get(formation) ?? 0), 0) / men;
@@ -394,8 +456,8 @@ function fightOneDay(state: GameState, id: BattleId) {
     defenders: new Map<FactionId, number>(),
   };
   for (const [side, fighters, pressure] of [
-    ['attackers', attackers, pressureOn(attackerMen, defenderMen, attackersLost, defendersLost)],
-    ['defenders', defenders, pressureOn(defenderMen, attackerMen, defendersLost, attackersLost)],
+    ['attackers', attackers, pressureOn(attackerSide, defenderSide, attackersLost, defendersLost)],
+    ['defenders', defenders, pressureOn(defenderSide, attackerSide, defendersLost, attackersLost)],
   ] as const) {
     for (const { formation, army } of fighters) {
       const cap = Math.max(Math.round(formation.men * MAX_DAILY_LOSS), REMNANT_MEN);
@@ -670,7 +732,7 @@ function isFighting(formation: Formation): boolean {
   return formation.men > 0 && formation.morale > 0;
 }
 
-function generalFactor(army: Army): number {
+function generalFactor(army: DeepReadonly<Army>): number {
   return 1 + GENERAL_EFFECT * army.generalSkill;
 }
 
@@ -682,7 +744,7 @@ function sumMen(fighters: Fighter[]): number {
   return fighters.reduce((sum, { formation }) => sum + formation.men, 0);
 }
 
-function sortedValues<V extends { id: string }>(records: Record<string, V>): V[] {
+function sortedValues<V extends { id: string }>(records: Readonly<Record<string, V>>): V[] {
   return Object.values(records).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
