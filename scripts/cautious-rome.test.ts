@@ -9,6 +9,7 @@ import type { Day } from '../src/sim/state/day.ts';
 import { newWar, warKey } from '../src/sim/state/war.ts';
 import { expectConsistent } from '../src/sim/references.ts';
 import { limitsOf } from '../src/sim/systems/economy.ts';
+import { tick } from '../src/sim/tick.ts';
 import { map, playCautiousRome, rome, warnedPowers, world } from './cautious-rome.ts';
 
 const carthage = 'carthage' as FactionId;
@@ -314,10 +315,13 @@ describe('a Rome that fights back', () => {
 });
 
 describe('the prepared Rome relieves a besieged city as its siege line advises', () => {
-  /** Carthage at war with Rome, its host of `men` spearmen at Capua, which it besieges on the first day played. */
-  function capuaBesiegedTomorrow(men: number, walls: number) {
-    const state = newGame(map, { seed: 1, player: 'rome' });
-    state.wars[warKey(rome, carthage)] = newWar(rome, carthage, state.day);
+  /** Carthage at war with Rome (unless `war` is false), its host of `men` spearmen at Capua, which it besieges on the first day played. */
+  function capuaBesiegedTomorrow(
+    men: number,
+    walls: number,
+    { state = newGame(map, { seed: 1, player: 'rome' }), war = true } = {},
+  ) {
+    if (war) state.wars[warKey(rome, carthage)] = newWar(rome, carthage, state.day);
     const capua = state.cities['capua' as CityId];
     const army = Object.values(state.armies).find((a) => a.owner === carthage);
     const spearmen = army && state.formations[army.formations[0] as never];
@@ -360,5 +364,174 @@ describe('the prepared Rome relieves a besieged city as its siege line advises',
   it('marches when its army can reach the city within the days the line says it holds, and not when it cannot', () => {
     expect(marchesOnCapua(capuaBesiegedTomorrow(6500, 200))).toBe(true);
     expect(marchesOnCapua(capuaBesiegedTomorrow(6500, 60))).toBe(false);
+  });
+
+  /** A field 120 km south-east of Capua, farther than THREAT_KM. */
+  const OFF_CAPUA = { x: 2720, y: 2540 };
+
+  const at = (state: GameState, city: string) => {
+    const found = state.cities[city as CityId];
+    if (!found) throw new Error(`no ${city}`);
+    return found.position;
+  };
+
+  /** A new army of `men` Carthaginian spearmen standing at the point. */
+  function carthaginians(state: GameState, men: number, point: { x: number; y: number }) {
+    const id = allocateId(state, 'army');
+    const formation = allocateId(state, 'formation');
+    state.armies[id] = {
+      id,
+      owner: carthage,
+      name: nameNewArmy(state, carthage),
+      formations: [formation],
+      stance: 'holdTheLine',
+      generalSkill: 3,
+      activity: { kind: 'idle', position: { ...point } },
+    };
+    state.formations[formation] = { id: formation, army: id, troop: 'spearmen', men, morale: 1 };
+    return id;
+  }
+
+  function order(state: GameState, given: Order) {
+    expect(executeOrder(state, given, world)).toBeUndefined();
+  }
+
+  /**
+   * Plays the prepared Rome for `days`, with Carthage giving only the orders `given` gives,
+   * and tells each march Rome's army set out on as its day and the city it was bound for.
+   */
+  function play(start: GameState, days: number, given: (state: GameState) => Order[] = () => []) {
+    const romans = Object.values(start.armies).find((a) => a.owner === rome)?.id;
+    const marches: string[] = [];
+    const end = playCautiousRome(
+      1,
+      days / 365,
+      ({ before, accepted }) => {
+        for (const o of accepted) {
+          if (o.kind !== 'moveArmy' || o.army !== romans) continue;
+          const city = Object.values(before.cities).find(
+            (c) => Math.hypot(o.to.x - c.position.x, o.to.y - c.position.y) < 1,
+          );
+          marches.push(`${before.day} ${city?.id ?? 'field'}`);
+        }
+      },
+      {
+        peaceful: true,
+        answer: true,
+        follows: true,
+        guards: 'enough',
+        fights: true,
+        prepares: true,
+        start,
+        orders: (orders, state) => [
+          ...given(state),
+          ...orders.filter((o) => o.faction !== carthage),
+        ],
+      },
+    );
+    expectConsistent(end);
+    const army = romans && end.armies[romans];
+    return { marches, end, army };
+  }
+
+  /** Capua besieged as in the test above, with 3,000 Carthaginians 100 km north of Roma, marching on it or standing. */
+  function sightedOnLand(marching: boolean) {
+    const state = capuaBesiegedTomorrow(6500, 200);
+    const roma = at(state, 'roma');
+    const army = carthaginians(state, 3000, { x: roma.x, y: roma.y - 100 });
+    if (marching) order(state, { kind: 'moveArmy', faction: carthage, army, to: { ...roma } });
+    return state;
+  }
+
+  it('holds its army at home while an enemy army it sighted marches on Roma', () => {
+    expect(play(sightedOnLand(true), 3).marches).toEqual([]);
+    expect(play(sightedOnLand(false), 3).marches).toEqual(['2 capua']);
+  });
+
+  /** Capua besieged on day 24 of a new game, as a fleet of 3,000 Carthaginians sailing from Carthago for Roma comes within sight of it, or with no fleet. */
+  function sightedAtSea(fleet: boolean) {
+    let state = newGame(map, { seed: 1, player: 'rome' });
+    if (fleet) {
+      const army = carthaginians(state, 3000, at(state, 'carthago'));
+      order(state, { kind: 'embark', faction: carthage, army, to: 'roma' as CityId });
+    }
+    // The 29-day crossing comes within the 150 km Roma sees on the 24th day.
+    for (let day = 0; day < 23; day++) state = tick(state, [], world).state;
+    return capuaBesiegedTomorrow(6500, 200, { state });
+  }
+
+  it('holds its army at home while an enemy fleet it sighted sails for Roma', () => {
+    expect(play(sightedAtSea(true), 4).marches).toEqual([]);
+    expect(play(sightedAtSea(false), 4).marches).toEqual(['25 capua']);
+  });
+
+  /**
+   * Carthage at war with Rome, 3,000 of its men seen marching to stand 35 km north of Roma, out
+   * of reach of battle with Rome's army there, and its host of 6,500 marching on Capua, whose siege begins on day 5.
+   */
+  function standsNearRoma() {
+    const state = capuaBesiegedTomorrow(6500, 200);
+    const roma = at(state, 'roma');
+    const near = carthaginians(state, 3000, { x: roma.x, y: roma.y - 80 });
+    order(state, {
+      kind: 'moveArmy',
+      faction: carthage,
+      army: near,
+      to: { x: roma.x, y: roma.y - 35 },
+    });
+    const host = Object.values(state.armies).find((a) => a.owner === carthage);
+    if (!host) throw new Error('no Carthage');
+    host.activity = { kind: 'idle', position: { ...OFF_CAPUA } };
+    order(state, {
+      kind: 'moveArmy',
+      faction: carthage,
+      army: host.id,
+      to: { ...at(state, 'capua') },
+    });
+    return { state, near, roma };
+  }
+
+  it('sends no relief on a later siege line while the sighted army stands near Roma, and sends it once that army has gone', () => {
+    const staying = standsNearRoma();
+    expect(play(staying.state, 9).marches).toEqual([]);
+    const leaving = standsNearRoma();
+    const away = { x: leaving.roma.x, y: leaving.roma.y - 120 };
+    const { marches } = play(leaving.state, 9, (state) =>
+      state.day === 3
+        ? [{ kind: 'moveArmy', faction: carthage, army: leaving.near, to: away }]
+        : [],
+    );
+    expect(marches).toEqual(['6 capua']);
+  });
+
+  /** Capua besieged from day 2, once Carthage declares war on day 1 with the line that it can also sail, so Rome keeps its one army at Roma. */
+  const declaredOnCapua = () => capuaBesiegedTomorrow(6500, 200, { war: false });
+  const declares = (state: GameState): Order[] =>
+    state.day === 1 ? [{ kind: 'declareWar', faction: carthage, against: rome }] : [];
+
+  it('marches its relief on to the city, though the army is one it keeps at Roma', () => {
+    const { marches, army } = play(declaredOnCapua(), 7, declares);
+    expect(marches).toEqual(['2 capua']);
+    expect(army?.activity.kind).toBe('inBattle');
+    const position = army?.activity.kind === 'inBattle' ? army.activity.position : undefined;
+    const capua = at(declaredOnCapua(), 'capua');
+    expect(position && Math.hypot(position.x - capua.x, position.y - capua.y)).toBeLessThan(40);
+  });
+
+  it('sends the relief home once the besiegers have marched off, and leaves it home once it is beaten', () => {
+    const start = declaredOnCapua();
+    const host = Object.values(start.armies).find((a) => a.owner === carthage);
+    if (!host) throw new Error('no Carthage');
+    const lifted = play(start, 12, (state): Order[] => [
+      ...declares(state),
+      ...(state.day === 4
+        ? [{ kind: 'moveArmy', faction: carthage, army: host.id, to: OFF_CAPUA } as const]
+        : []),
+    ]);
+    expect(lifted.marches).toEqual(['2 capua', '6 roma']);
+    const beaten = play(declaredOnCapua(), 20, declares);
+    expect(beaten.marches).toEqual(['2 capua']);
+    expect(beaten.army?.activity).toEqual({ kind: 'idle', position: at(beaten.end, 'roma') });
+    expect(Object.values(beaten.end.sieges).map((siege) => siege.city)).toEqual(['capua']);
   });
 });

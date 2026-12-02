@@ -220,7 +220,6 @@ export function playCautiousRome(
     }
     const relievers = new Set(relief.values());
     const kept = keptAtCapital(state, [...sailing.keys()]);
-    for (const army of relievers) kept.delete(army);
     const answers = [
       ...(answering
         ? answerOrders(state, answering.city, answering.raise, follows, prepares, kept)
