@@ -315,17 +315,31 @@ describe('a Rome that fights back', () => {
 });
 
 describe('the prepared Rome relieves a besieged city as its siege line advises', () => {
-  /** Carthage at war with Rome (unless `war` is false), its host of `men` spearmen at Capua, which it besieges on the first day played. */
+  /** Rome's own AI relieves a city by the same reckoning; without its moves, only the line's relief marches. */
+  const OWN_MOVES: Order['kind'][] = ['moveArmy', 'halt', 'embark'];
+
+  /**
+   * Carthage at war with Rome (unless `war` is false), its host of `men` spearmen at Capua,
+   * which it besieges on the first day played, and Rome's army of `romans` spearmen, by
+   * default enough to break that siege.
+   */
   function capuaBesiegedTomorrow(
     men: number,
     walls: number,
-    { state = newGame(map, { seed: 1, player: 'rome' }), war = true } = {},
+    {
+      state = newGame(map, { seed: 1, player: 'rome' }),
+      war = true,
+      romans = 2 * men,
+    }: { state?: GameState; war?: boolean; romans?: number } = {},
   ) {
     if (war) state.wars[warKey(rome, carthage)] = newWar(rome, carthage, state.day);
     const capua = state.cities['capua' as CityId];
     const army = Object.values(state.armies).find((a) => a.owner === carthage);
     const spearmen = army && state.formations[army.formations[0] as never];
-    if (!capua || !army || !spearmen) throw new Error('no Capua or Carthage');
+    const legion = Object.values(state.armies).find((a) => a.owner === rome);
+    const hastati = legion && state.formations[legion.formations[0] as never];
+    if (!capua || !army || !spearmen || !hastati) throw new Error('no Capua, Carthage or Rome');
+    hastati.men = romans;
     spearmen.men = men;
     spearmen.morale = 1;
     army.activity = { kind: 'idle', position: { ...capua.position } };
@@ -355,6 +369,7 @@ describe('the prepared Rome relieves a besieged city as its siege line advises',
         fights: true,
         prepares: true,
         start,
+        drops: OWN_MOVES,
       },
     );
     expectConsistent(end);
@@ -364,6 +379,67 @@ describe('the prepared Rome relieves a besieged city as its siege line advises',
   it('marches when its army can reach the city within the days the line says it holds, and not when it cannot', () => {
     expect(marchesOnCapua(capuaBesiegedTomorrow(6500, 200))).toBe(true);
     expect(marchesOnCapua(capuaBesiegedTomorrow(6500, 60))).toBe(false);
+  });
+
+  /**
+   * Capua besieged on day 100 by 6,500 men in a war since `since`, of which Carthage talks of
+   * peace from day 60 on, with Rome's stores full and its army of `romans` spearmen.
+   */
+  function warOnCapua(romans: number, since = 30) {
+    const state = newGame(map, { seed: 1, player: 'rome' });
+    state.day = 100 as Day;
+    const started = capuaBesiegedTomorrow(6500, 200, { state, romans });
+    started.wars[warKey(rome, carthage)] = newWar(rome, carthage, since as Day);
+    const stores = started.factions[rome];
+    if (!stores) throw new Error('no Rome');
+    stores.stores = { ...(limitsOf(started).get(rome) ?? stores.stores) };
+    return started;
+  }
+
+  /** The orders of Rome's the rules took over three days that it gave itself, without Rome's own AI's moves, recruits and offers. */
+  function heeded(start: GameState) {
+    const capua = at(start, 'capua');
+    const given: string[] = [];
+    const end = playCautiousRome(
+      1,
+      3 / 365,
+      ({ before, answered, accepted }) => {
+        for (const o of [
+          ...answered,
+          ...accepted.filter((o) => o.kind === 'offerPeace' || o.kind === 'moveArmy'),
+        ])
+          given.push(
+            `${before.day} ${o.kind}${
+              o.kind === 'moveArmy' && Math.hypot(o.to.x - capua.x, o.to.y - capua.y) < 1
+                ? ' capua'
+                : o.kind === 'recruit'
+                  ? ` ${o.city}`
+                  : o.kind === 'offerPeace'
+                    ? ` ${o.to}`
+                    : ''
+            }`,
+          );
+      },
+      {
+        peaceful: true,
+        answer: true,
+        follows: true,
+        guards: 'never',
+        fights: true,
+        prepares: true,
+        start,
+        drops: [...OWN_MOVES, 'recruit', 'offerPeace'],
+      },
+    );
+    expectConsistent(end);
+    return [...new Set(given)];
+  }
+
+  it('seeks peace, or raises men while Carthage will not talk, and sends no army, when the line says its nearest army is too few', () => {
+    expect(heeded(warOnCapua(1200))).toEqual(['101 offerPeace carthage']);
+    // The siege line comes on day 100 and the danger line on day 101, and each has Rome raise men.
+    expect(heeded(warOnCapua(1200, 90))).toEqual(['101 recruit roma', '102 recruit roma']);
+    expect(heeded(warOnCapua(13_000))).toEqual(['101 moveArmy capua']);
   });
 
   /** A field 120 km south-east of Capua, farther than THREAT_KM. */
@@ -423,6 +499,7 @@ describe('the prepared Rome relieves a besieged city as its siege line advises',
         fights: true,
         prepares: true,
         start,
+        drops: OWN_MOVES,
         orders: (orders, state) => [
           ...given(state),
           ...orders.filter((o) => o.faction !== carthage),
@@ -529,9 +606,27 @@ describe('the prepared Rome relieves a besieged city as its siege line advises',
         : []),
     ]);
     expect(lifted.marches).toEqual(['2 capua', '6 roma']);
-    const beaten = play(declaredOnCapua(), 20, declares);
+    // A second host that comes once Rome's relief has set out, which the line did not weigh.
+    const reinforced = declaredOnCapua();
+    const second = carthaginians(reinforced, 10_000, OFF_CAPUA);
+    const capua = at(reinforced, 'capua');
+    const beaten = play(reinforced, 20, (state): Order[] => [
+      ...declares(state),
+      ...(state.day === 2
+        ? [{ kind: 'moveArmy', faction: carthage, army: second, to: capua } as const]
+        : []),
+    ]);
     expect(beaten.marches).toEqual(['2 capua']);
     expect(beaten.army?.activity).toEqual({ kind: 'idle', position: at(beaten.end, 'roma') });
-    expect(Object.values(beaten.end.sieges).map((siege) => siege.city)).toEqual(['capua']);
+    const capuaNow = at(beaten.end, 'capua');
+    expect(
+      Object.values(beaten.end.armies).some(
+        (army) =>
+          army.owner === carthage &&
+          army.activity.kind !== 'embarked' &&
+          Math.hypot(army.activity.position.x - capuaNow.x, army.activity.position.y - capuaNow.y) <
+            40,
+      ),
+    ).toBe(true);
   });
 });

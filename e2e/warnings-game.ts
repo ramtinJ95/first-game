@@ -57,8 +57,22 @@ export function ownStormDangerTomorrow(): GameState {
   return state;
 }
 
-/** A siege of Capua that begins tomorrow on walls already down, with months of food behind them. */
+/** The siege of 6,500 that begins tomorrow, with Rome's army grown to 10,000 spearmen, who can break it in time. */
+export function ownSiegeReliefTomorrow(): GameState {
+  const state = ownStormSiegeTomorrow();
+  withFormations(state, armyOf(state, rome), [['spearmen', 10_000]]);
+  return state;
+}
+
+/** A siege of Capua by 6,500, who can storm it, that begins tomorrow on walls already down, with months of food behind them. */
 export function ownWallsDownTomorrow(): GameState {
+  const state = ownStormSiegeTomorrow();
+  required(state.cities['capua' as CityId]).walls = 0;
+  return state;
+}
+
+/** A siege of Capua by 2,000, too few to storm it, that begins tomorrow on walls already down. */
+export function ownWallsDownFewTomorrow(): GameState {
   const state = ownSiegeTomorrow();
   required(state.cities['capua' as CityId]).walls = 0;
   return state;
