@@ -7,7 +7,15 @@ import type { Day } from '../src/sim/state/day.ts';
 import type { GameState } from '../src/sim/state/game-state.ts';
 import { newWar, warKey } from '../src/sim/state/war.ts';
 import { buildWorld } from '../src/sim/world/world.ts';
-import { armyOf, carthage, carthageNearsWar, fallsTomorrow, map, rome } from './support.ts';
+import {
+  armyOf,
+  carthage,
+  carthageNearsWar,
+  fallsTomorrow,
+  map,
+  menBeforeEvenOdds,
+  rome,
+} from './support.ts';
 
 const lepcis = 'lepcis-magna' as FactionId;
 
@@ -26,6 +34,7 @@ const shareOf = (state: GameState) =>
  *   over, so the line runs the game on.
  * - `climbs`: as `ends`, but the game last stopped at today's share or 92%, whichever is lower,
  *   so the end of the war brings a climb of 8 points or more and opens its stop.
+ * Each army is scaled by `menBeforeEvenOdds`, so the shares are those measured at odds of 1.2.
  * Saved with what the page was told.
  */
 export function carthageHeldByLepcis(play: 'warning' | 'ends' | 'climbs'): string {
@@ -35,7 +44,7 @@ export function carthageHeldByLepcis(play: 'warning' | 'ends' | 'climbs'): strin
   const spearmen = state.formations[armyOf(state, carthage).formations[0] as FormationId];
   const city = state.cities['lepcis-magna' as CityId];
   if (!punic || !spearmen || !city) throw new Error('no Carthage or Lepcis Magna');
-  spearmen.men = 6000;
+  spearmen.men = menBeforeEvenOdds(6000);
   const carthago = state.cities['carthago' as CityId];
   if (!carthago) throw new Error('no Carthago');
   const id = allocateId(state, 'army');
@@ -53,7 +62,7 @@ export function carthageHeldByLepcis(play: 'warning' | 'ends' | 'climbs'): strin
     id: formation,
     army: id,
     troop: 'spearmen',
-    men: 2000,
+    men: menBeforeEvenOdds(2000, 0),
     morale: 1,
   };
   // A war on a minor holds back only the minor's armies, so Lepcis Magna fields men 320 km inland, beyond the 300 km (PREY_KM) an army hunts.
@@ -72,7 +81,7 @@ export function carthageHeldByLepcis(play: 'warning' | 'ends' | 'climbs'): strin
     id: defence,
     army: defenders,
     troop: 'spearmen',
-    men: 3000,
+    men: menBeforeEvenOdds(3000, 0),
     morale: 1,
   };
   Reflect.deleteProperty(state.truces, warKey(carthage, lepcis));

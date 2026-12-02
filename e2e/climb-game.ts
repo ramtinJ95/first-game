@@ -7,15 +7,15 @@ import type { CityId, FormationId } from '../src/sim/ids.ts';
 import { saveGame } from '../src/sim/save.ts';
 import type { Day } from '../src/sim/state/day.ts';
 import { buildWorld } from '../src/sim/world/world.ts';
-import { armyOf, carthage, carthageNearsWar, map, rome } from './support.ts';
+import { armyOf, carthage, carthageNearsWar, map, menBeforeEvenOdds, rome } from './support.ts';
 
 /**
- * `carthageNearsWar` with 5,600 Carthaginians on day 100, on notice since day 60 and warned on
+ * `carthageNearsWar` with the Carthaginians of 5,600 at odds of 1.2 (`menBeforeEvenOdds`) on day 100, on notice since day 60 and warned on
  * day 70, a warning a stop of day 50 spared, made at its share today or, with `stoppedAt`, that
  * many points or more below it and a band of THREAT_BAND lower, so its notice has not stopped the
  * game yet and a climb stops it, and Roma
  * holding `bands` bands which Carthage counts until day `lapse`, 101 unless given: saved with
- * what the page was told. At 5,600 Carthage stands near 95% once the bands stop counting, so it does
+ * what the page was told. At that strength Carthage stands near 95% once the bands stop counting, so it does
  * not declare in the days the scenario plays.
  */
 export function carthageClimbs(
@@ -32,7 +32,7 @@ export function carthageClimbs(
   punic.noticeSince = 60 as Day;
   const spearmen = state.formations[armyOf(state, carthage).formations[0] as FormationId];
   if (!spearmen) throw new Error('no Carthaginian army');
-  spearmen.men = 5600;
+  spearmen.men = menBeforeEvenOdds(5600);
   roma.guards = Array.from({ length: bands }, () => ({
     until: (lapse - GUARD_DETER_DAYS + GUARD_DAYS) as Day,
   }));

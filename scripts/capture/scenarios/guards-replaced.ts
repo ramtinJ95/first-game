@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import {
+  menBeforeEvenOdds,
   menBeforeStayingHome,
   armyOf,
   camera,
@@ -24,7 +25,7 @@ const WIDE = { width: 1280, height: 720 };
 const PHONE = { width: 390, height: 844 };
 
 /**
- * Carthage of 6,000 men on notice against Roma since day 80, on day 100, and Roma holding the
+ * Carthage of the strength of 6,000 men at odds of 1.2 on notice against Roma since day 80, on day 100, and Roma holding the
  * most guards it may, 3,000, all hired on day 1, so no great power still counts them: the
  * refusal the thirteenth play-through met at Ariminum with 9,000 gold in hand.
  */
@@ -35,7 +36,7 @@ function romaFullOfOldGuards(): GameState {
   const power = state.factions[carthage];
   const roma = state.cities['roma' as CityId];
   if (!punic || !power || !roma) throw new Error('no Carthaginian army or Roma');
-  punic.men = menBeforeStayingHome(6000, state.day);
+  punic.men = menBeforeEvenOdds(menBeforeStayingHome(6000, state.day));
   power.noticeSince = 80 as Day;
   roma.guards = Array.from({ length: 6 }, () => ({ until: 366 as Day }));
   roma.garrison += 3000;
