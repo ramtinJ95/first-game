@@ -25,11 +25,11 @@ async function load(page: Page, state: GameState) {
 }
 
 /**
- * Seed 2 under the AI, days before Macedon takes the lead back from Carthage on day 2325. Played
+ * Seed 1 under the AI, days before Carthage takes the lead from Persia on day 2209. Played
  * as an idle Persia, so no offer or defeat stops the clock, and with no stop for a fate.
  */
-const BEFORE_MACEDON_LEADS = 2307;
-const AFTER_THE_LEAD = 2332;
+const BEFORE_CARTHAGE_LEADS = 2191;
+const AFTER_THE_LEAD = 2216;
 
 export default defineScenario({
   name: 'leader-news',
@@ -40,7 +40,7 @@ export default defineScenario({
     await page.addInitScript(() => localStorage.setItem('pauseOnFate', 'off'));
     await openGame(page);
     // Rome has fallen by then, so the page plays the world as Persia.
-    const tenYears = playAi(newGame(map, { seed: 2, player: 'rome' }), BEFORE_MACEDON_LEADS - 1);
+    const tenYears = playAi(newGame(map, { seed: 1, player: 'rome' }), BEFORE_CARTHAGE_LEADS - 1);
     tenYears.player = 'persia' as FactionId;
     await load(page, tenYears);
     await page.getByRole('button', { name: 'Speed 3', exact: true }).click();
@@ -55,7 +55,7 @@ export default defineScenario({
       .scrollIntoViewIfNeeded();
     await shot(
       'leader-news',
-      'Seed 2, the days around a change of lead: Macedon is told once as it takes the lead back from Carthage',
+      'Seed 1, the days around a change of lead: Carthage is told once as it takes the lead from Persia',
     );
   },
 });
