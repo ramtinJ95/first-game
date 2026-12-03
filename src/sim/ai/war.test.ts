@@ -347,6 +347,14 @@ describe('a power near war with the player in years 2 to 4', () => {
     expect(declarations(state)).toEqual([
       { kind: 'declareWar', faction: carthage, against: caralis },
     ]);
+    expectConsistent(state);
+  });
+
+  test('keeps them to the last day of the fourth year', () => {
+    const state = nearRome(4 * 365, 8000);
+    expect(readiness(state)).toBeGreaterThanOrEqual(MUSTER_SHARE);
+    expect(declarations(state)).toEqual([]);
+    expectConsistent(state);
   });
 
   test('declares on the minor in the first year and from the fifth', () => {
@@ -356,6 +364,7 @@ describe('a power near war with the player in years 2 to 4', () => {
       expect(declarations(state)).toEqual([
         { kind: 'declareWar', faction: carthage, against: caralis },
       ]);
+      expectConsistent(state);
     }
   });
 });
