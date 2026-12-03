@@ -368,7 +368,7 @@ describe('what a troop does to a threat, on its recruit card', () => {
 });
 
 describe('a recruit card while every army of the power will stand at a siege', () => {
-  test('says it weighs no war on you then, not 0%', () => {
+  test('says only the share now, not 0% once paid or once they muster', () => {
     const state = game(5300);
     const lepcis = cityOf(state, 'lepcis-magna');
     Reflect.deleteProperty(state.truces, warKey(carthage, lepcis.owner));
@@ -384,9 +384,7 @@ describe('a recruit card while every army of the power will stand at a siege', (
     expectConsistent(state);
     const [card] =
       recruitThreats(state, [], cityOf(state, 'roma'), world, ['spearmen']).get('spearmen') ?? [];
-    expect(card?.text).toMatch(
-      /^Carthage \d+% now\. It weighs no war on you from tomorrow, once paid, to Year 1, day \d+, when they muster, so the card cannot say what they change$/,
-    );
+    expect(card?.text).toMatch(/^Carthage \d+% now\.$/);
     expect(card?.text).not.toMatch(/(^|\D)0%/);
   });
 });

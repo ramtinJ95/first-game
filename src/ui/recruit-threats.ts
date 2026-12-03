@@ -323,11 +323,9 @@ function sharesOf(
 }
 
 /**
- * "Carthage 81% now, 81% once paid. It weighs no war on you on Year 1, day 16, when they muster,
- * so the card cannot say what they change": on a day played with no order of any power the power
- * reckons no war on the player, as when every army of its own stands at a siege or in a battle,
- * or when it holds no city left in reach, so there is no share to tell and the card names no
- * cause it cannot know.
+ * "Carthage 90% now.", or "Carthage 90% now, 82% once paid.": only the shares there are. On a day
+ * played with no order of any power, a power may reckon no war on the player at all, as when every
+ * army of its own stands at a siege, so there is no share that day and the card says none.
  */
 function unweighedText(
   state: State,
@@ -341,13 +339,7 @@ function unweighedText(
     mustered === undefined
       ? ''
       : `, ${share(mustered)} once they muster on ${dateText(forecast.musters)}`;
-  const when =
-    paid === undefined && mustered === undefined
-      ? `from tomorrow, once paid, to ${dateText(forecast.musters)}, when they muster`
-      : paid === undefined
-        ? 'tomorrow, once paid'
-        : `on ${dateText(forecast.musters)}, when they muster`;
-  return `${name} ${share(forecast.now)} now${once}${then}. It weighs no war on you ${when}, so the card cannot say what they change`;
+  return `${name} ${share(forecast.now)} now${once}${then}.`;
 }
 
 /**
