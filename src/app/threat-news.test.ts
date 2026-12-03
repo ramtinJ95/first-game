@@ -2242,11 +2242,11 @@ describe('a power that can sail to a city away from the front it weighs', () => 
     return state;
   }
 
-  test("the warning that stops the game says it can also sail, with the capital's garrison", () => {
+  test("the warning that stops the game says it can also sail, with the capital's garrison and the army standing at it", () => {
     const [warning] = newsOf(macedonNearCapua(), new Set());
     expect(warning?.pause).toEqual({ kind: 'warThreat' });
     expect(warning?.text).toMatch(
-      /^Macedon could soon declare war on you: it has 100% of the strength it needs near Capua, and may declare from Year 1, day \d+ if it holds it\. Macedon can also sail: Roma holds 3,000 men\. More men, or guards at Capua for 90 days, lower it\./,
+      /^Macedon could soon declare war on you: it has 100% of the strength it needs near Capua, and may declare from Year 1, day \d+ if it holds it\. Macedon can also sail: Roma holds 3,000 men behind its walls and your First Legion of 4,300\. More men, or guards at Capua for 90 days, lower it\./,
     );
   });
 
@@ -2254,7 +2254,19 @@ describe('a power that can sail to a city away from the front it weighs', () => 
     const state = macedonNearCapua();
     notice(state, world);
     expect(declarationNews(state, state, world, macedon).text).toBe(
-      'Macedon declared war on you, its armies ready against your forces near Capua. First march your armies to Capua, or raise men: Skirmishers cost 900 gold and train in 10 days. Macedon can also sail: Roma holds 3,000 men.',
+      'Macedon declared war on you, its armies ready against your forces near Capua. First march your armies to Capua, or raise men: Skirmishers cost 900 gold and train in 10 days. Macedon can also sail: Roma holds 3,000 men behind its walls and your First Legion of 4,300.',
+    );
+  });
+
+  test('counts only the garrison when no army of the player stands at the capital', () => {
+    const state = macedonNearCapua();
+    const legion = Object.values(state.armies).find((army) => army.owner === rome);
+    const capua = state.cities['capua' as CityId];
+    if (!legion || !capua) throw new Error('no legion or Capua');
+    legion.activity = { kind: 'idle', position: { ...capua.position } };
+    notice(state, world);
+    expect(declarationNews(state, state, world, macedon).text).toMatch(
+      /Macedon can also sail: Roma holds 3,000 men\.$/,
     );
   });
 

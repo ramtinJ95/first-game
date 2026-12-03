@@ -3,9 +3,16 @@ import type { ArmyId, CityId, FactionId } from '../ids.ts';
 import type { Order } from '../orders/orders.ts';
 import type { MapPoint } from '../state/map-point.ts';
 import { RALLY_DISTANCE } from '../systems/economy.ts';
-import { ENGAGEMENT_DISTANCE, wallStrength } from '../systems/battles.ts';
+import { ENGAGEMENT_DISTANCE, garrisonStrength, wallStrength } from '../systems/battles.ts';
 import { BLOCKADE_ODDS, defendersAt, SALLY_SHARE, SIEGE_DISTANCE } from '../systems/sieges.ts';
-import { armyKmPerDay, marchDays, MAX_MARCH_DAYS, travelDaysAlong } from '../march.ts';
+import {
+  armyKmPerDay,
+  landPath,
+  marchDays,
+  MAX_MARCH_DAYS,
+  meetingAlong,
+  travelDaysAlong,
+} from '../march.ts';
 import { embarkationAt } from '../orders/embark.ts';
 import { distance, locate, surfaceAt } from '../world/find-path.ts';
 import { nearestSea, type World } from '../world/world.ts';
@@ -46,26 +53,64 @@ import {
 } from './thresholds.ts';
 
 /**
- * The armies that march to lift a siege by these besiegers: from the first of `near`, which
- * comes nearest first, each that `goes`, until together they weigh RELIEF_ODDS times the
- * besiegers. When all of them together weigh less, `enough` is false and `relief` holds them all.
+ * The armies that march to lift a siege of the city by these besiegers: from the first of
+ * `near`, which comes nearest first, each that `goes`, until together they weigh RELIEF_ODDS
+ * times the besiegers. The city's garrison weighs with them, beside the first of them that
+ * meets the besiegers `atWalls`, as it fights in the battle there (`wallsBeside`). When all of
+ * them together weigh less, `enough` is false and `relief` holds them all. `garrison` is the
+ * men of the garrison counted.
  */
 export function reliefOf<T extends { army: ArmyView }>(
   state: State,
+  city: CityView,
   besiegers: readonly ArmyView[],
   near: readonly T[],
   goes: (candidate: T) => boolean,
-): { relief: T[]; enough: boolean } {
+  atWalls: (candidate: T) => boolean,
+): { relief: T[]; enough: boolean; garrison: number } {
   const needed = RELIEF_ODDS * besiegers.reduce((sum, army) => sum + strengthOf(state, army), 0);
   const relief: T[] = [];
   let gathered = 0;
+  let garrison = 0;
   for (const candidate of near) {
     if (gathered >= needed) break;
     if (!goes(candidate)) continue;
     relief.push(candidate);
     gathered += strengthOf(state, candidate.army);
+    if (garrison === 0 && city.garrison >= 1 && atWalls(candidate)) {
+      garrison = Math.floor(city.garrison);
+      gathered += garrisonStrength(garrison, candidate.army);
+    }
   }
-  return { relief, enough: gathered >= needed };
+  return { relief, enough: gathered >= needed, garrison };
+}
+
+/**
+ * When the army, marching along the path from the point, meets the besiegers of the city:
+ * its battle with them begins at the end of the first day it stands within
+ * ENGAGEMENT_DISTANCE of one of them, which ends their siege. `atWalls` says whether that is
+ * within SIEGE_DISTANCE of the city, where its garrison fights beside the army. Undefined
+ * when the march never comes near them.
+ */
+export function reliefMeeting(
+  state: State,
+  army: ArmyView,
+  from: MapPoint,
+  path: readonly MapPoint[],
+  city: CityView,
+  besiegers: readonly ArmyView[],
+): { days: number; atWalls: boolean } | undefined {
+  const points = besiegers.flatMap((enemy) => positionOf(enemy) ?? []);
+  const met = meetingAlong(
+    state,
+    army.owner,
+    from,
+    path,
+    armyKmPerDay(state, army),
+    points.length > 0 ? points : [city.position],
+    ENGAGEMENT_DISTANCE,
+  );
+  return met && { days: met.days, atWalls: distance(met.at, city.position) <= SIEGE_DISTANCE };
 }
 
 /** A march already under way to this point counts as the same order. */
@@ -345,10 +390,22 @@ export function movements(context: Context, muster: CityView | undefined): Order
       .sort((a, b) => distance(a.at, city.position) - distance(b.at, city.position));
     const { relief, enough } = reliefOf(
       state,
+      city,
       besiegers,
       near,
       (mover) =>
         marchingTo(mover.army, city.position) || context.router.marches(mover.at, city.position),
+      (mover) => {
+        const { activity } = mover.army;
+        const path =
+          activity.kind === 'marching' && marchingTo(mover.army, city.position)
+            ? activity.waypoints
+            : landPath(world, mover.at, city.position);
+        return (
+          typeof path !== 'string' &&
+          !!reliefMeeting(state, mover.army, mover.at, path, city, besiegers)?.atWalls
+        );
+      },
     );
     if (!enough) continue;
     for (const mover of relief) send(mover, { kind: 'march', to: city.position });

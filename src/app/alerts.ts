@@ -32,16 +32,19 @@ import {
 
 import { ALERT_KINDS } from './alert-kinds.generated.ts';
 import {
+  CITY_NOTICE_DAYS,
+  cityBoundFor,
   cityDanger,
   cityHolds,
   dangerOf,
   holdingDays,
+  reliefText,
   reliefWithin,
-  tooFewText,
+  THREAT_KM,
 } from './city-danger.ts';
 import { importantBattle } from './battle-importance.ts';
 import { declarationNews } from './threat-news.ts';
-export { ALERT_KINDS };
+export { ALERT_KINDS, THREAT_KM };
 export type AlertKind = (typeof ALERT_KINDS)[number];
 
 /**
@@ -104,12 +107,6 @@ type State = DeepReadonly<GameState>;
  */
 export type Occupied = ReadonlyMap<CityId, Day>;
 
-/**
- * A march or a crossing heads for the player's land when it ends on one of the player's
- * provinces or this close to one of the player's cities, in km, which takes in its harbour.
- */
-export const THREAT_KM = 40;
-
 /** A march has reached its end when the army stands this close to its last waypoint, in km. */
 const ARRIVED_KM = 0.5;
 
@@ -123,7 +120,9 @@ const STORE_NAMES: Record<keyof Stores, string> = {
  * What the player should hear about from one day: the day's events that touch the
  * player or that the player may see, and the changes to the player's own armies,
  * cities, and stores between the two days. `alertsInSight` then drops what the
- * player did not see.
+ * player did not see. The lines of a siege of the player's city weigh the enemy armies
+ * marching on it that `sees` shows, every one without it, and the relief only with the
+ * `world`; a siege's line comes again (`siegeOutlookOf`) only with `remembered`.
  */
 export function alertsOfDay(
   before: State,
@@ -132,6 +131,7 @@ export function alertsOfDay(
   occupied: Occupied = new Map(),
   remembered?: Set<string>,
   world?: World,
+  sees?: Sight,
 ): Alert[] {
   const player = after.player;
   // The day played, which the rules also stamp on what happened in it, such as a city's fall.
@@ -279,17 +279,22 @@ export function alertsOfDay(
             after,
             siege.besiegers.filter((id) => after.armies[id]?.owner === player),
           )} ${verb} ${city.name}`
-        : `${ownersOf(after, siege.besiegers)} ${verb} ${city.name}${holdingText(after, city.id, world)}`,
+        : `${ownersOf(after, siege.besiegers)} ${verb} ${city.name}${holdingText(after, city.id, world, sees, remembered)}`,
       focus: { at: city.position, select: { kind: 'province', province: city.province } },
     });
   }
 
+  const warned = new Set<CityId>();
   for (const city of Object.values(after.cities)) {
-    const danger = dangerOf(after, city.id);
-    if (!danger || cityDanger(before, city.id)) continue;
-    const advice =
-      tooFew(after, city.id, danger.days, world) ??
-      'Relieve it with an army, sally with troops at the city, or seek peace in Wars.';
+    const danger = dangerOf(after, city.id, sees);
+    if (!danger || cityDanger(before, city.id, sees)) continue;
+    warned.add(city.id);
+    const relief = world && reliefWithin(after, world, city.id, danger.days, undefined, sees);
+    const advice = relief
+      ? reliefText(after, relief)
+      : 'Relieve it with an army, sally with troops at the city, or seek peace in Wars.';
+    const outlook = siegeOutlook(after, city.id, world, sees);
+    if (outlook) remember(remembered, after, outlook);
     add({
       kind: 'cityInDanger',
       tone: 'bad',
@@ -298,6 +303,8 @@ export function alertsOfDay(
       pause: { kind: 'ownCity' },
     });
   }
+
+  for (const line of siegeOutlookOf(before, after, world, sees, remembered, warned)) add(line);
 
   for (const city of Object.values(after.cities)) {
     if (city.owner !== player || city.fellOn === null) continue;
@@ -439,7 +446,10 @@ export function weakSiegeNews(
  * a convoy or a marching army of a faction at war with the player, which the player did
  * not see the day before. With the page's `told` keys, an unchanged force is not retold
  * after fog flicker: only a changed target or strength above its last report warrants
- * another alert. The mutable set is page state, already saved with the news.
+ * another alert, which names the city the last one told when the force has turned from it,
+ * and a force told on its way to a city that now marches off the player's land is told
+ * turned away. A fleet is told by where its armies march once they land, and the port it
+ * lands at. The mutable set is page state, already saved with the news.
  */
 export function sightingsOfDay(
   before: State,
@@ -463,50 +473,69 @@ export function sightingsOfDay(
     own.some((province) => insideOutline(province.outline, to));
   /** The place an enemy heads for, by name, and a key that tells two places apart. */
   const target = (to: MapPoint) => {
-    const city = [...ownCities].sort(
-      (a, b) => distanceKm(a.position, to) - distanceKm(b.position, to),
-    )[0];
-    return sees.sees(to) && city && distanceKm(city.position, to) <= THREAT_KM
+    const city = cityBoundFor(after, to);
+    return sees.sees(to) && city
       ? { name: city.name, key: city.id as string }
       : { name: 'your land', key: `${to.x},${to.y}` };
   };
   const seen: Sighting[] = [];
+  const turned: Alert[] = [];
   // Keep one high-water mark per force in the existing page news keys. Fog flicker,
   // casualties, and a reload do not retell an unchanged approach; a new target or
   // strength above the last report does, even if the force never left sight.
-  const tell = (id: string, owner: FactionId, to: MapPoint, men: number, wasSeen: boolean) => {
-    if (!told) return !wasSeen;
+  const approach = (id: string, owner: FactionId) => {
     const prefix = `approach:${warOnce(after, owner)}:${id}:`;
-    const last = [...told].find((key) => key.startsWith(prefix));
+    const last = told && [...told].find((key) => key.startsWith(prefix));
+    const [x, y] = (last?.slice(prefix.length).split('|')[0] ?? '').split(',').map(Number);
+    const to = x !== undefined && y !== undefined && Number.isFinite(x) && Number.isFinite(y);
+    return { prefix, last, from: to ? cityBoundFor(after, { x, y }) : undefined };
+  };
+  /** Whether to tell the force, and the player's city a line told it was bound for, when that has changed. */
+  const tell = (id: string, owner: FactionId, to: MapPoint, men: number, wasSeen: boolean) => {
+    if (!told) return { tell: !wasSeen, from: undefined };
+    const { prefix, last, from } = approach(id, owner);
     const destination = `${to.x},${to.y}`;
     const next = `${prefix}${destination}|${men}`;
     if (last) {
       const [target, strength] = last.slice(prefix.length).split('|');
-      if (target === destination && men <= Number(strength)) return false;
+      if (target === destination && men <= Number(strength))
+        return { tell: false, from: undefined };
       told.delete(last);
     }
     told.add(next);
-    return true;
+    const now = cityBoundFor(after, to);
+    return { tell: true, from: from && from.id !== now?.id ? from : undefined };
   };
 
   for (const convoy of Object.values(after.convoys)) {
     if (!sees.convoys.has(convoy.id)) continue;
     if (!areAtWar(after, convoy.owner, player)) continue;
-    const to = convoy.waypoints[convoy.waypoints.length - 1];
-    if (!to || !threatens(to)) continue;
+    const landing = convoy.waypoints[convoy.waypoints.length - 1];
+    // The armies aboard march on from the landing to where the crossing was bound.
+    const ashore = convoy.armies.flatMap((id) => {
+      const activity = after.armies[id]?.activity;
+      return activity?.kind === 'embarked' ? (activity.march?.at(-1) ?? []) : [];
+    })[0];
+    const to = ashore && threatens(ashore) ? ashore : landing;
+    if (!to || !landing || !threatens(to)) continue;
     const men = convoy.armies.reduce((sum, id) => {
       const army = after.armies[id];
       return sum + (army ? menOf(after, army) : 0);
     }, 0);
-    if (!tell(convoy.id, convoy.owner, to, men, saw.convoys.has(convoy.id))) continue;
+    const { tell: news, from } = tell(convoy.id, convoy.owner, to, men, saw.convoys.has(convoy.id));
+    if (!news) continue;
     const first = convoy.armies[0];
     const place = target(to);
+    const port = target(landing);
+    const via =
+      port.key !== place.key && port.name !== 'your land' ? `${port.name} to march on ` : '';
     seen.push({
       by: 'sea',
       owner: convoy.owner,
       target: place,
       men,
-      alone: `A fleet of ${factionName(after, convoy.owner)} with ${namesOfArmies(after, convoy.armies)}, ${whole(men)} men, is sailing for ${place.name}`,
+      from: from?.name,
+      alone: `A fleet of ${factionName(after, convoy.owner)} with ${namesOfArmies(after, convoy.armies)}, ${whole(men)} men, ${turnedText(from?.name, 'is sailing for', 'sailing for')} ${via}${place.name}`,
       focus: {
         at: convoy.position,
         ...(first && { select: { kind: 'army', army: first } as const }),
@@ -519,16 +548,33 @@ export function sightingsOfDay(
     if (!sees.armies.has(army.id)) continue;
     if (!areAtWar(after, army.owner, player)) continue;
     const to = army.activity.waypoints[army.activity.waypoints.length - 1];
-    if (!to || !threatens(to)) continue;
+    if (!to) continue;
     const men = menOf(after, army);
-    if (!tell(army.id, army.owner, to, men, saw.armies.has(army.id))) continue;
+    if (!threatens(to)) {
+      // A force told on its way to a city of the player's that now marches elsewhere has
+      // turned away, and the line that named the city no longer stands.
+      const { last, from } = approach(army.id, army.owner);
+      if (!last || !from || !told) continue;
+      told.delete(last);
+      turned.push({
+        kind: 'enemyTurned',
+        day,
+        tone: 'good',
+        text: `${armyTitle(after, army)} with ${whole(men)} men has turned away from ${from.name}`,
+        focus: { at: army.activity.position, select: { kind: 'army', army: army.id } },
+      });
+      continue;
+    }
+    const { tell: news, from } = tell(army.id, army.owner, to, men, saw.armies.has(army.id));
+    if (!news) continue;
     const place = target(to);
     seen.push({
       by: 'land',
       owner: army.owner,
       target: place,
       men,
-      alone: `${armyTitle(after, army)} with ${whole(men)} men is marching on ${place.name}`,
+      from: from?.name,
+      alone: `${armyTitle(after, army)} with ${whole(men)} men ${turnedText(from?.name, 'is marching on', 'marching on')} ${place.name}`,
       focus: { at: army.activity.position, select: { kind: 'army', army: army.id } },
     });
   }
@@ -540,47 +586,54 @@ export function sightingsOfDay(
     const key = `${sighting.by}|${sighting.owner}|${sighting.target.key}`;
     groups.set(key, [...(groups.get(key) ?? []), sighting]);
   }
-  return [...groups.values()].flatMap((group): Alert[] => {
-    const [first] = group;
-    if (!first) return [];
-    const count = group.reduce((sum, { men }) => sum + men, 0);
-    const men = whole(count);
-    const owner = factionName(after, first.owner);
-    const city = Object.hasOwn(after.cities, first.target.key)
-      ? after.cities[first.target.key as CityId]
-      : undefined;
-    const besieging = Object.values(after.sieges)
-      .filter((siege) => siege.city === city?.id)
-      .flatMap((siege) => siege.besiegers)
-      .reduce((sum, id) => {
-        const army = after.armies[id];
-        return sum + (army ? menOf(after, army) : 0);
-      }, 0);
-    // Men too few to cut a city's food, with any besieging it already, cannot take it, so they do not stop the game.
-    const few = city !== undefined && count + besieging < BLOCKADE_ODDS * city.garrison;
-    // Men too few alone join a siege already under way, whose stop the war has spent, so the line says what makes them matter.
-    const joins = city !== undefined && !few && count < BLOCKADE_ODDS * city.garrison;
-    const text =
-      group.length === 1
-        ? first.alone
-        : first.by === 'sea'
-          ? `${group.length} fleets of ${owner} with ${men} men are sailing for ${first.target.name}`
-          : `${group.length} armies of ${owner} with ${men} men are marching on ${first.target.name}`;
-    return [
-      {
-        kind: 'enemySighted',
-        day,
-        tone: 'bad',
-        text: few
-          ? `${text}, too few to starve its garrison of ${whole(city.garrison)}`
-          : joins
-            ? `${text}, too few alone to starve its garrison of ${whole(city.garrison)}, but it joins the ${whole(besieging)} men besieging it`
-            : text,
-        focus: first.focus,
-        ...(!few && { pause: { kind: 'sighted' as const, once: warOnce(after, first.owner) } }),
-      },
-    ];
-  });
+  return [...groups.values()]
+    .flatMap((group): Alert[] => {
+      const [first] = group;
+      if (!first) return [];
+      const count = group.reduce((sum, { men }) => sum + men, 0);
+      const men = whole(count);
+      const owner = factionName(after, first.owner);
+      const city = Object.hasOwn(after.cities, first.target.key)
+        ? after.cities[first.target.key as CityId]
+        : undefined;
+      const besieging = Object.values(after.sieges)
+        .filter((siege) => siege.city === city?.id)
+        .flatMap((siege) => siege.besiegers)
+        .reduce((sum, id) => {
+          const army = after.armies[id];
+          return sum + (army ? menOf(after, army) : 0);
+        }, 0);
+      // Men too few to cut a city's food, with any besieging it already, cannot take it, so they do not stop the game.
+      const few = city !== undefined && count + besieging < BLOCKADE_ODDS * city.garrison;
+      // Men too few alone join a siege already under way, whose stop the war has spent, so the line says what makes them matter.
+      const joins = city !== undefined && !few && count < BLOCKADE_ODDS * city.garrison;
+      const from = group.every((s) => s.from === first.from) ? first.from : undefined;
+      const going = first.by === 'sea' ? 'sailing for' : 'marching on';
+      const text =
+        group.length === 1
+          ? first.alone
+          : `${group.length} ${first.by === 'sea' ? 'fleets' : 'armies'} of ${owner} with ${men} men ${from ? `have turned from ${from} and are ${going}` : `are ${going}`} ${first.target.name}`;
+      return [
+        {
+          kind: 'enemySighted',
+          day,
+          tone: 'bad',
+          text: few
+            ? `${text}, too few to starve its garrison of ${whole(city.garrison)}`
+            : joins
+              ? `${text}, too few alone to starve its garrison of ${whole(city.garrison)}, but it joins the ${whole(besieging)} men besieging it`
+              : text,
+          focus: first.focus,
+          ...(!few && { pause: { kind: 'sighted' as const, once: warOnce(after, first.owner) } }),
+        },
+      ];
+    })
+    .concat(turned);
+}
+
+/** "is marching on", or "has turned from Capua and is marching on" for a force a line told bound for another city. */
+function turnedText(from: string | undefined, is: string, going: string): string {
+  return from ? `has turned from ${from} and is ${going}` : is;
 }
 
 /** A fleet or a marching army of an enemy seen on its way to the player's land. */
@@ -590,6 +643,8 @@ interface Sighting {
   /** The place it heads for: its name in the alert, and a key that tells two places apart. */
   readonly target: { readonly name: string; readonly key: string };
   readonly men: number;
+  /** The player's city a line told it was bound for, when it now heads elsewhere. */
+  readonly from: string | undefined;
   /** The alert's text when it comes alone. */
   readonly alone: string;
   readonly focus: NonNullable<Alert['focus']>;
@@ -619,29 +674,153 @@ export function groupAlerts(alerts: readonly Alert[]): Alert[] {
 }
 
 /**
- * What a siege line of the player's city advises in place of a relief when its armies that
- * arrive within the days the line names are too few to break the siege. Without the world
- * to march them on, none.
+ * A siege of the player's city told again once its outlook has changed this share of the days
+ * it held by the last line, less the days since, or by CITY_NOTICE_DAYS when more.
  */
-function tooFew(state: State, city: CityId, days: number, world?: World): string | undefined {
-  const relief = world && reliefWithin(state, world, city, days);
-  return relief && tooFewText(relief);
+export const OUTLOOK_CHANGE_SHARE = 0.25;
+
+/** How long a besieged city of the player holds, and whether its relief breaks the siege, as a line tells it. */
+interface SiegeOutlook {
+  siege: SiegeId;
+  city: CityId;
+  /** The days it holds (`holdingDays`). */
+  days: number;
+  /** "it holds about 19 days against these men and the 2,410 marching to join them", for the line to finish. */
+  holds: { storm: boolean; foodGone: boolean; against: string };
+  /** The relief's advice (`reliefText`), or the advice given without the world to march on. */
+  advice: string;
+  /** Whether the armies in reach break the siege, or undefined without the world. */
+  enough: boolean | undefined;
+}
+
+function siegeOutlook(
+  state: State,
+  city: CityId,
+  world: World | undefined,
+  sees: Sight | undefined,
+): SiegeOutlook | undefined {
+  const holds = cityHolds(state, city, sees);
+  const siege = Object.values(state.sieges).find((s) => s.city === city);
+  if (!holds || !siege) return undefined;
+  const days = holdingDays(holds);
+  const relief = world && reliefWithin(state, world, city, days, undefined, sees);
+  return {
+    siege: siege.id,
+    city,
+    days,
+    holds: {
+      storm: holds.storm === 0,
+      foodGone: days <= 0,
+      against:
+        holds.coming > 0
+          ? `these men and the ${whole(holds.coming)} marching to join them`
+          : 'these men',
+    },
+    advice: relief ? reliefText(state, relief) : 'Relieve it with an army, or seek peace in Wars.',
+    enough: relief?.enough,
+  };
+}
+
+const OUTLOOK_KEY = 'siege-outlook:';
+
+/** Keeps the outlook a line told of the siege in the page's news keys, in place of the last. */
+function remember(remembered: Set<string> | undefined, state: State, outlook: SiegeOutlook) {
+  if (!remembered) return;
+  const prefix = `${OUTLOOK_KEY}${outlook.siege}|`;
+  for (const key of remembered) if (key.startsWith(prefix)) remembered.delete(key);
+  remembered.add(`${prefix}${state.day}|${outlook.days}|${outlook.enough ?? ''}`);
+}
+
+/** The outlook the last line of the siege told: its day, its days, and whether the relief was enough. */
+function toldOutlook(remembered: ReadonlySet<string>, siege: SiegeId) {
+  const prefix = `${OUTLOOK_KEY}${siege}|`;
+  const key = [...remembered].find((k) => k.startsWith(prefix));
+  if (!key) return undefined;
+  const [day, days, enough] = key.slice(prefix.length).split('|');
+  return {
+    day: Number(day),
+    days: Number(days),
+    enough: enough === '' ? undefined : enough === 'true',
+  };
+}
+
+/**
+ * The siege of a player's city told again, once its outlook has changed from what the last
+ * line of it said, as when a second host marching on the city is seen, or one turns away, or
+ * an army of the player's comes into reach or leaves it: the days the city holds differ from
+ * the days that line gave, less the days since, by OUTLOOK_CHANGE_SHARE of those or by
+ * CITY_NOTICE_DAYS, whichever is more, or its relief no longer breaks the siege, or now does.
+ * It stops the game only when the city holds fewer than CITY_NOTICE_DAYS. Not on a day its
+ * siege began or its danger line came (`warned`), which tell the outlook themselves.
+ */
+function siegeOutlookOf(
+  before: State,
+  after: State,
+  world: World | undefined,
+  sees: Sight | undefined,
+  remembered: Set<string> | undefined,
+  warned: ReadonlySet<CityId>,
+): Alert[] {
+  if (!remembered) return [];
+  for (const key of [...remembered]) {
+    if (!key.startsWith(OUTLOOK_KEY)) continue;
+    const siege = key.slice(OUTLOOK_KEY.length).split('|')[0] as SiegeId;
+    if (!after.sieges[siege]) remembered.delete(key);
+  }
+  const lines: Alert[] = [];
+  for (const siege of Object.values(after.sieges)) {
+    const city = after.cities[siege.city];
+    if (!city || city.owner !== after.player || !before.sieges[siege.id]) continue;
+    if (warned.has(city.id)) continue;
+    const outlook = siegeOutlook(after, city.id, world, sees);
+    if (!outlook) continue;
+    const told = toldOutlook(remembered, siege.id);
+    if (!told) {
+      remember(remembered, after, outlook);
+      continue;
+    }
+    const expected = Math.max(0, told.days - (after.day - told.day));
+    const moved =
+      Math.abs(outlook.days - expected) >=
+      Math.max(CITY_NOTICE_DAYS, OUTLOOK_CHANGE_SHARE * expected);
+    if (!moved && outlook.enough === told.enough) continue;
+    remember(remembered, after, outlook);
+    const { storm, foodGone, against } = outlook.holds;
+    const lasts = storm
+      ? `${city.name}: these men can storm it now.`
+      : foodGone
+        ? `${city.name}: its food is gone.`
+        : `${city.name} now holds about ${daysText(outlook.days)} against ${against}${moved ? `, not ${expected}` : ''}.`;
+    lines.push({
+      kind: 'siegeOutlook',
+      day: before.day,
+      tone: 'bad',
+      text: `${lasts} ${outlook.advice}`,
+      focus: { at: city.position, select: { kind: 'province', province: city.province } },
+      ...(outlook.days < CITY_NOTICE_DAYS && { pause: { kind: 'ownCity' as const } }),
+    });
+  }
+  return lines;
 }
 
 /** What the siege-began line of the player's own city adds: how long it holds, and what to do. */
-function holdingText(state: State, city: CityId, world?: World): string {
-  const holds = cityHolds(state, city);
-  if (!holds) return '';
-  const days = holdingDays(holds);
-  const lasts =
-    holds.storm === 0
-      ? 'these men can storm it now'
-      : days <= 0
-        ? 'its food is gone'
-        : `it holds about ${daysText(days)} against these men`;
-  const advice =
-    tooFew(state, city, days, world) ?? 'Relieve it with an army, or seek peace in Wars.';
-  return `: ${lasts}. ${advice}`;
+function holdingText(
+  state: State,
+  city: CityId,
+  world: World | undefined,
+  sees: Sight | undefined,
+  remembered: Set<string> | undefined,
+): string {
+  const outlook = siegeOutlook(state, city, world, sees);
+  if (!outlook) return '';
+  remember(remembered, state, outlook);
+  const { storm, foodGone, against } = outlook.holds;
+  const lasts = storm
+    ? 'these men can storm it now'
+    : foodGone
+      ? 'its food is gone'
+      : `it holds about ${daysText(outlook.days)} against ${against}`;
+  return `: ${lasts}. ${outlook.advice}`;
 }
 
 /** "2 Spearmen and Archers", by troop in the order they trained. */

@@ -123,7 +123,7 @@ describe('the walls of a besieged city of the player that are down', () => {
 describe('the relief a siege line of the player own city weighs', () => {
   it('advises the relief when the armies that arrive in time can break the siege, as the AI reckons it', () => {
     expect(siegeLine(relievedBy(9000, atCapua(6500, 200))).line).toBe(
-      'Carthage besieges Capua: it holds about 9 days against these men. Relieve it with an army, or seek peace in Wars.',
+      'Carthage besieges Capua: it holds about 9 days against these men. Your First Legion, 9,300 men, can break it; relieve it, or seek peace in Wars.',
     );
   });
 
@@ -152,7 +152,9 @@ describe('the relief a siege line of the player own city weighs', () => {
       'Carthage besieges Capua: it holds about 9 days against these men. Your 2 armies in reach, 6,300 men, are too few to break 6,500; raise men or seek peace in Wars.',
     );
     required(before.formations['formation-second' as FormationId]).men = 6000;
-    expect(siegeLine(before).line).toContain('Relieve it with an army');
+    expect(siegeLine(before).line).toContain(
+      'Your First Legion and Second Legion, 9,300 men, can break it; relieve it',
+    );
   });
 
   it('says no army can reach the city in time when none arrives within the days the line names', () => {
@@ -161,7 +163,7 @@ describe('the relief a siege line of the player own city weighs', () => {
     );
   });
 
-  it('weighs the relief on the danger line within the days it names', () => {
+  it('weighs the relief on the danger line within the days it names, to the day it meets the besiegers', () => {
     let state = atCapua(10_000, 300);
     let told: string | undefined;
     for (let day = 0; day < 10 && !told; day++) {
@@ -172,7 +174,7 @@ describe('the relief a siege line of the player own city weighs', () => {
       state = next.state;
     }
     expect(told).toBe(
-      'Capua is in danger: a storm can take the city within 6 days at this strength. No army of yours can reach it in time; raise men or seek peace in Wars.',
+      'Capua is in danger: a storm can take the city within 6 days at this strength. Your nearest army, 1,500 men, is too few to break 10,000; raise men or seek peace in Wars.',
     );
   });
 });

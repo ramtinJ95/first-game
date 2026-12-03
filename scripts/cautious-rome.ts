@@ -590,10 +590,12 @@ interface Heed {
 /**
  * The `prepares` Rome follows the lines of a siege of its city other than its capital: the
  * siege-began line ("Carthage besieges Arretium: it holds about 9 days against these men.")
- * and the danger line ("Arretium is in danger: a storm can take the city within 4 days at
- * this strength."), each of which goes on with the reckoning of `reliefWithin` in
- * `src/app/city-danger.ts`. On the day one comes, when the line advises "Relieve it with an
- * army", it sends the armies the line weighed, nearest first, that are not already relieving
+ * and the line that tells the siege again once its outlook changes ("Arretium now holds about
+ * 19 days against these men and the 2,410 marching to join them, not 59."), which hold the
+ * city's days, and the danger line ("Arretium is in danger: a storm can take the city within
+ * 4 days at this strength."), each of which goes on with the reckoning of `reliefWithin` in
+ * `src/app/city-danger.ts`. On the day one comes, when the line says its armies "can break
+ * it; relieve it", it sends the armies the line weighed, nearest first, that are not already relieving
  * another city, if they are still enough without those, unless a sighting ("… is marching on
  * Roma", "… is sailing for Roma") named an enemy army that is still bound for or standing
  * near the capital. They march there until the siege ends and no enemy army stands near the
@@ -618,15 +620,9 @@ function reliefFor(
   if (!capital || enemiesOf(after).length === 0) return;
   const near = (point: { x: number; y: number } | undefined) =>
     point !== undefined && distance(point, capital.position) <= THREAT_KM;
-  const sightings = sightingsOfDay(
-    before,
-    after,
-    sightOf(before, world, rome),
-    sightOf(after, world, rome),
-    world,
-    told,
-  );
-  const toCapital = new RegExp(`(marching on|sailing for) ${capital.name}\\b`);
+  const sees = sightOf(after, world, rome);
+  const sightings = sightingsOfDay(before, after, sightOf(before, world, rome), sees, world, told);
+  const toCapital = new RegExp(`(marching on|sailing for|to march on) ${capital.name}\\b`);
   for (const line of sightings) {
     if (!toCapital.test(line.text)) continue;
     const owner = Object.values(after.factions).find((f) =>
@@ -644,10 +640,11 @@ function reliefFor(
   const lines: Alert[] = Object.values(after.sieges).some(
     (siege) => after.cities[siege.city]?.owner === rome,
   )
-    ? alertsOfDay(before, after, events, undefined, undefined, world)
+    ? alertsOfDay(before, after, events, undefined, told, world, sees)
     : [];
   for (const line of lines) {
-    if (line.kind !== 'siegeBegan' && line.kind !== 'cityInDanger') continue;
+    if (line.kind !== 'siegeBegan' && line.kind !== 'cityInDanger' && line.kind !== 'siegeOutlook')
+      continue;
     const city = Object.values(after.cities).find(
       (c) =>
         c.owner === rome &&
@@ -661,12 +658,14 @@ function reliefFor(
       heed.peace.add(city.id);
       continue;
     }
-    if (onCapital.size > 0 || !line.text.includes('Relieve it with an army')) continue;
-    const holds = cityHolds(after, city.id);
+    if (onCapital.size > 0 || !/can break it; relieve it/.test(line.text)) continue;
+    const holds = cityHolds(after, city.id, sees);
     const days =
-      line.kind === 'siegeBegan' ? holds && holdingDays(holds) : dangerOf(after, city.id)?.days;
+      line.kind === 'cityInDanger'
+        ? dangerOf(after, city.id, sees)?.days
+        : holds && holdingDays(holds);
     if (days === undefined) continue;
-    const help = reliefWithin(after, world, city.id, days, new Set(relief.keys()));
+    const help = reliefWithin(after, world, city.id, days, new Set(relief.keys()), sees);
     if (help?.enough) for (const army of help.armies) relief.set(army, city.id);
   }
 }
@@ -702,12 +701,12 @@ function stillBesieged(state: GameState, id: CityId): boolean {
   );
 }
 
-/** Where an enemy army is bound: the end of its march, or of its convoy's voyage. */
+/** Where an enemy army is bound: the end of its march, or of the march it makes once its convoy lands, or else of its voyage. */
 function boundFor(state: GameState, army: GameState['armies'][ArmyId]) {
   if (army.activity.kind === 'marching') return army.activity.waypoints.at(-1);
   if (army.activity.kind === 'embarked') {
     const convoy = state.convoys[army.activity.convoy];
-    return convoy?.waypoints.at(-1);
+    return army.activity.march?.at(-1) ?? convoy?.waypoints.at(-1);
   }
   return undefined;
 }

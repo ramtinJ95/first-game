@@ -82,6 +82,32 @@ export function travelDaysAlong(
   return days;
 }
 
+/**
+ * The first day's end, and the point, at which the faction's army marching at `pace` km a
+ * day along the waypoints from the point stands within `km` of one of `points`, as the
+ * movement system moves it: day 0 when it stands there now. Undefined when it never does.
+ */
+export function meetingAlong(
+  state: Cities,
+  owner: FactionId,
+  from: DeepReadonly<MapPoint>,
+  waypoints: readonly DeepReadonly<MapPoint>[],
+  pace: number,
+  points: readonly DeepReadonly<MapPoint>[],
+  km: number,
+): { days: number; at: MapPoint } | undefined {
+  const left = waypoints.map((point) => ({ x: point.x, y: point.y }));
+  let at: MapPoint = { x: from.x, y: from.y };
+  const meets = () => points.some((point) => distance(at, point) <= km);
+  let days = 0;
+  while (!meets()) {
+    if (left.length === 0) return undefined;
+    at = advanceAlong(at, left, marchKmAt(state, owner, at, pace));
+    days++;
+  }
+  return { days, at };
+}
+
 /** The days an army takes to walk the waypoints from the point, at pace 1 unless told its pace. */
 export function marchDays(
   from: MapPoint,

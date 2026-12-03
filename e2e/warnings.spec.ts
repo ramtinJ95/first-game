@@ -254,7 +254,7 @@ for (const [name, make, line] of [
   [
     'begins with an army that can break it',
     ownSiegeReliefTomorrow,
-    /besieges Capua: it holds about 9 days against these men\. Relieve it with an army, or seek peace in Wars\./,
+    /besieges Capua: it holds about 9 days against these men\. Your First Legion, 10,000 men, can break it; relieve it, or seek peace in Wars\./,
   ],
   [
     'begins on bare walls too few to storm',

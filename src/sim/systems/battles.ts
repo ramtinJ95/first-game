@@ -369,12 +369,16 @@ export function wallStrength(
   state: DeepReadonly<GameState>,
   armies: readonly DeepReadonly<Army>[],
 ): number {
-  const troop = TROOPS[GARRISON_TROOP];
   return wallsBeside(state, armies).reduce(
-    (sum, { army, men }) =>
-      sum + men * Math.sqrt(troop.attack * troop.defence) * generalFactor(army),
+    (sum, { army, men }) => sum + garrisonStrength(men, army),
     0,
   );
+}
+
+/** What a garrison of these men weighs from its walls beside the army, in the AI's strength. */
+export function garrisonStrength(men: number, army: DeepReadonly<Army>): number {
+  const troop = TROOPS[GARRISON_TROOP];
+  return men * Math.sqrt(troop.attack * troop.defence) * generalFactor(army);
 }
 
 /** The garrisons beside the fighters, each as a formation of the army it stands beside. */
