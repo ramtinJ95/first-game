@@ -289,3 +289,22 @@ describe('the danger line of a siege a host comes into sight to join', () => {
     throw new Error('no day on which the host alone makes yesterday grave');
   });
 });
+
+describe('a host marching to join the besiegers in the relief a siege line weighs', () => {
+  /** The tester's Arretium with a legion of `legion`, and a second host of 3,000 marching from `from`. */
+  function joinedFrom(from: { x: number; y: number }, legion: number) {
+    const state = arretiumBesiegedTomorrow({ legion, second: 0 });
+    marchOnArretium(punicHost(state, 3000, from));
+    return until(state, 'siegeBegan').line.text;
+  }
+
+  it('is weighed only when it arrives by the day the relief meets the besiegers', () => {
+    const capua = cityPoint('capua');
+    expect(joinedFrom({ x: capua.x + 120, y: capua.y + 110 }, 5400)).toMatch(
+      /Your First Legion, 5,400 men, can break it;/,
+    );
+    expect(joinedFrom(cityPoint('ariminum'), 5400)).toMatch(
+      /Your nearest army, 5,400 men, is too few to break 5,000;/,
+    );
+  });
+});

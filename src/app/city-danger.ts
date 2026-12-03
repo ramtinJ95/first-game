@@ -207,7 +207,8 @@ export interface Relief {
  * (`reliefOf`): nearest first, each idle or marching army that can fight, is no remnant,
  * stands at no other besieged city of the player and is not in `except`, until together, with
  * the garrison when one of them meets the besiegers at its walls, they weigh RELIEF_ODDS times
- * the besiegers and the enemy armies marching on the city (`siegeForces`). An army arrives
+ * the besiegers and the enemy armies marching on the city (`siegeForces`) that arrive by the
+ * day the relief's battle begins. An army arrives
  * when its battle with the besiegers begins (`reliefMeeting`), within ENGAGEMENT_DISTANCE of
  * them, not when it would reach the city. Undefined when the city is not the player's or not
  * besieged.
@@ -223,7 +224,6 @@ export function reliefWithin(
   const city = game.cities[id];
   const forces = siegeForces(game, id, sees);
   if (!city || !forces) return undefined;
-  const besiegers = [...forces.at, ...forces.coming.map((c) => c.army)];
   const atOther = (point: DeepReadonly<MapPoint>) =>
     Object.values(game.sieges).some((other) => {
       const at = game.cities[other.city];
@@ -254,14 +254,36 @@ export function reliefWithin(
     }
     return meetings.get(army.id);
   };
-  const { relief, enough, garrison } = reliefOf(
-    game,
-    city,
-    besiegers,
-    near,
-    (candidate) => (meeting(candidate)?.days ?? Infinity) <= days,
-    meeting,
-  );
+  // A host marching on the city opposes the relief only if it arrives by the day the relief's
+  // battle begins, and that day depends on which armies the relief takes, so settle it.
+  const weigh = (battle: number) => {
+    const besiegers = [
+      ...forces.at,
+      ...forces.coming.filter((c) => c.days <= battle).map((c) => c.army),
+    ];
+    const found = reliefOf(
+      game,
+      city,
+      besiegers,
+      near,
+      (candidate) => (meeting(candidate)?.days ?? Infinity) <= days,
+      meeting,
+    );
+    const first = Math.min(
+      ...found.relief.map((candidate) => meeting(candidate)?.days ?? Infinity),
+    );
+    return { ...found, besiegers, first };
+  };
+  let weighed = weigh(Infinity);
+  for (let pass = 0; pass < 3 && weighed.first < Infinity; pass++) {
+    const next = weigh(weighed.first);
+    if (next.first === weighed.first) {
+      weighed = next;
+      break;
+    }
+    weighed = next;
+  }
+  const { relief, enough, garrison, besiegers } = weighed;
   const men = (armies: readonly DeepReadonly<Army>[]) =>
     armies.reduce((sum, army) => sum + menOf(game, army), 0);
   return {
