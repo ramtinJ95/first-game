@@ -1101,12 +1101,50 @@ function whatCounts(
   const guards = bandTold
     ? 'a new band'
     : `guards at ${front?.name ?? ''} for ${GUARD_DETER_DAYS} days`;
+  const bought =
+    front && world && threat.readiness >= NOTICE_SHARE
+      ? guardsBought(waiting, world, power, front.id)
+      : undefined;
+  const short =
+    bought && bought.readiness >= NOTICE_SHARE && front
+      ? `${
+          bought.bands === 0
+            ? `Your gold buys no band of guards at ${front.name}`
+            : `The ${bought.bands === 1 ? 'band' : `${whole(bought.bands)} bands`} of guards your gold buys at ${front.name} ${bought.bands === 1 ? 'leaves' : 'leave'} it at ${share(bought.readiness)}`
+        }. ${hungry ? `Food feeds no more men: march your armies to ${front.name}.` : `Raise men, or march your armies to ${front.name}.`}`
+      : undefined;
   const lowers = !front
     ? ''
-    : hungry
-      ? ` ${bandTold ? 'A new band lowers it and eats' : `Guards at ${front.name} for ${GUARD_DETER_DAYS} days lower it and eat`} nothing; food feeds no more men.`
-      : ` More men, or ${guards}, lower it.`;
+    : short
+      ? ` ${short}`
+      : hungry
+        ? ` ${bandTold ? 'A new band lowers it and eats' : `Guards at ${front.name} for ${GUARD_DETER_DAYS} days lower it and eat`} nothing; food feeds no more men.`
+        : ` More men, or ${guards}, lower it.`;
   return `${hoard}${lowers}`;
+}
+
+/**
+ * The bands of guards the player's gold buys at the city, each hired through the rules' own
+ * handler on a copy of the day until the gold or the city's room runs out or the power falls
+ * below NOTICE_SHARE, and the power's share with them.
+ */
+function guardsBought(
+  waiting: State,
+  world: World,
+  power: FactionId,
+  city: CityId,
+): { bands: number; readiness: number } {
+  const copy = structuredClone(waiting) as GameState;
+  let readiness = warReadiness(copy, world, power, copy.player)?.readiness ?? 0;
+  let bands = 0;
+  while (
+    readiness >= NOTICE_SHARE &&
+    !executeOrder(copy, { kind: 'hireGuards', faction: copy.player, city }, world)
+  ) {
+    bands++;
+    readiness = warReadiness(copy, world, power, copy.player)?.readiness ?? 0;
+  }
+  return { bands, readiness };
 }
 
 /** A share of the strength a power needs that the player's treasury takes off, below which the warning does not name a purchase. */

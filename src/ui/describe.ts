@@ -675,6 +675,15 @@ export interface StoreNote {
  * (`limitsOf`), today or with tomorrow's gain.
  */
 /**
+ * The top bar's gold rate leaves trade out, since trade pays a route's gold in one lump each
+ * time its caravan or ship arrives, not each day; this says what trade adds on top.
+ */
+export function tradeLumpsText(perDay: number): string | undefined {
+  if (perDay < 0.05) return undefined;
+  return `Trade adds about ${perDay.toFixed(1)} gold a day on top, paid in lumps as each caravan or ship arrives.`;
+}
+
+/**
  * A store as the player reads it. The rules let gold and food fall below nothing, a shortfall
  * the realm makes up before its men stop deserting; the bar shows such a store at nothing and
  * the note says how much is short.

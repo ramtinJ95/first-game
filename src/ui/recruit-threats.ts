@@ -96,6 +96,7 @@ export function recruitThreats(
         const front = days.played.cities[now.front];
         const counted =
           now.pressed || !front || !army || standsWithin(army, front.position, WAR_FRONT_KM);
+        const weighs = days.paid.has(power) && days.mustered.has(power);
         const forecast = {
           power,
           now: now.readiness,
@@ -109,7 +110,12 @@ export function recruitThreats(
             ended: alone.ended(power, musters),
           },
         };
-        return { ...forecast, text: threatText(state, forecast, front?.name) };
+        return {
+          ...forecast,
+          text: weighs
+            ? threatText(state, forecast, front?.name)
+            : unweighedText(state, forecast, days.paid.get(power), days.mustered.get(power)),
+        };
       }),
     );
   }
@@ -299,18 +305,49 @@ function renewed(state: GameState): GameState {
   };
 }
 
-/** Each power's share of the strength it needs against the player on the state. */
+/**
+ * Each power's share of the strength it needs against the player on the state, for each power
+ * that weighs a war on the player that day: none while no army of its own is free to march,
+ * as when every one stands at a siege or in a battle.
+ */
 function sharesOf(
   state: State,
   world: World,
   near: readonly { power: FactionId }[],
 ): Map<FactionId, number> {
   return new Map(
-    near.map(({ power }) => [
-      power,
-      warReadiness(state, world, power, state.player)?.readiness ?? 0,
-    ]),
+    near.flatMap(({ power }) => {
+      const readiness = warReadiness(state, world, power, state.player)?.readiness;
+      return readiness === undefined ? [] : [[power, readiness] as const];
+    }),
   );
+}
+
+/**
+ * "Carthage 81% now, 81% once paid. It weighs no war on you on Year 1, day 16, when they muster,
+ * as none of its armies is free then, so the card cannot say what they change": the days played
+ * with no order of any power leave every army of the power at a siege or in a battle, where the
+ * share it declares by is not reckoned.
+ */
+function unweighedText(
+  state: State,
+  forecast: Omit<RecruitThreat, 'text'>,
+  paid: number | undefined,
+  mustered: number | undefined,
+): string {
+  const name = factionName(state, forecast.power);
+  const once = paid === undefined ? '' : `, ${share(paid)} once paid`;
+  const then =
+    mustered === undefined
+      ? ''
+      : `, ${share(mustered)} once they muster on ${dateText(forecast.musters)}`;
+  const when =
+    paid === undefined && mustered === undefined
+      ? `from tomorrow, once paid, to ${dateText(forecast.musters)}, when they muster`
+      : paid === undefined
+        ? 'tomorrow, once paid'
+        : `on ${dateText(forecast.musters)}, when they muster`;
+  return `${name} ${share(forecast.now)} now${once}${then}. It weighs no war on you ${when}, as none of its armies is free then, so the card cannot say what they change`;
 }
 
 /**
