@@ -344,7 +344,9 @@ describe('a power near war with the player in years 2 to 4', () => {
   test('declares on the minor when it stands lower against the player', () => {
     const state = nearRome(yearTwo, 12_000);
     expect(readiness(state)).toBeLessThan(MUSTER_SHARE);
-    expect(declarations(state)).toEqual([{ kind: 'declareWar', faction: carthage, against: caralis }]);
+    expect(declarations(state)).toEqual([
+      { kind: 'declareWar', faction: carthage, against: caralis },
+    ]);
   });
 
   test('declares on the minor in the first year and from the fifth', () => {

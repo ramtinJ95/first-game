@@ -331,7 +331,9 @@ function play(player: Player, seed: number, years: number): Game {
         );
         if (declared) warnedOn.delete(power.id);
         else if (power.noticeSince === null && warnedOn.has(power.id)) {
-          game.passed += (warnedOn.get(power.id) ?? []).filter((d) => day - d <= PASSED_DAYS).length;
+          game.passed += (warnedOn.get(power.id) ?? []).filter(
+            (d) => day - d <= PASSED_DAYS,
+          ).length;
           warnedOn.delete(power.id);
         }
         const high = (warReadiness(after, world, power.id, rome)?.readiness ?? 0) >= HELD_SHARE;

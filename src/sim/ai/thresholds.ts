@@ -44,12 +44,13 @@ export const NOTICE_DAYS = 30;
 /**
  * From the first day of the year MUSTER_FROM_YEAR to the last of MUSTER_UNTIL_YEAR, a great power
  * that stands at this share or more of the strength it needs to declare war on the player starts
- * no war on a minor, so its armies stay free for the player. Agreed after the nineteenth
+ * no war on a minor, so its armies stay free for the player. Proposed after the nineteenth
  * play-through, when a prepared Rome met only warnings in years 1 to 6: each warning was answered
  * and the power turned back to the minors, and its armies left with it. With the prepared Rome of
- * `npm run sim -- slide`, seeds 1 to 20, the first war on Rome came in years 2 to 4 in 13 games
- * against 2. A power on notice that kept its armies from day 1 brought the first war in year 1,
- * before Rome's gold could answer a warning, and one that kept them to year 10 nearly four wars a game.
+ * `npm run sim -- slide`, seeds 1 to 20, the first war on Rome came in years 2 to 4 in 11 games
+ * against 1, and at 0.5 in 10. A power on notice that kept its armies from day 1 brought the first
+ * war in year 1, before Rome's gold could answer a warning, and one that kept them to year 10
+ * nearly four wars a game.
  */
 export const MUSTER_SHARE = 0.6;
 export const MUSTER_FROM_YEAR = 2;
