@@ -2247,7 +2247,7 @@ describe('a power that can sail to a city away from the front it weighs', () => 
     const [warning] = newsOf(macedonNearCapua(), new Set());
     expect(warning?.pause).toEqual({ kind: 'warThreat' });
     expect(warning?.text).toMatch(
-      /^Macedon could soon declare war on you: it has 100% of the strength it needs near Capua, and may declare from Year 1, day \d+ if it holds it\. Macedon can also sail: Roma holds 3,000 men behind its walls and your First Legion of 4,300\. The 3 bands of guards your gold buys at Capua leave it at 100%\. Raise men, or march your armies to Capua\./,
+      /^Macedon could soon declare war on you: it has 100% of the strength it needs near Capua, and may declare from Year 1, day \d+ if it holds it\. Macedon can also sail: Roma holds 3,000 men behind its walls and your First Legion of 4,300\. The 3 bands of guards your gold buys at Capua leave it at 100%\. Raise men\./,
     );
   });
 
@@ -2266,9 +2266,23 @@ describe('a power that can sail to a city away from the front it weighs', () => 
     stores.gold = guardGoldOf(rome);
     const [warning] = newsOf(state, new Set());
     expect(warning?.text).toContain(
-      'The band of guards your gold buys at Capua leaves it at 100%. Raise men, or march your armies to Capua.',
+      'The band of guards your gold buys at Capua leaves it at 100%. Raise men.',
     );
     expect(warning?.text).not.toContain('guards at Capua for 90 days, lower it');
+  });
+
+  test('names a march only for an army that stands beyond the reach the power counts', () => {
+    const state = macedonNearCapua();
+    const stores = state.factions[rome]?.stores;
+    const legion = Object.values(state.armies).find((army) => army.owner === rome);
+    const far = state.cities['olisipo' as CityId];
+    if (!stores || !legion || !far) throw new Error('no Rome, legion or Olisipo');
+    stores.gold = guardGoldOf(rome);
+    legion.activity = { kind: 'idle', position: { ...far.position } };
+    const [warning] = newsOf(state, new Set());
+    expect(warning?.text).toContain(
+      'The band of guards your gold buys at Capua leaves it at 100%. Raise men, or march your armies to Capua.',
+    );
   });
 
   test('counts only the garrison when no army of the player stands at the capital', () => {

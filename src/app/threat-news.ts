@@ -1111,7 +1111,7 @@ function whatCounts(
           bought.bands === 0
             ? `Your gold buys no band of guards at ${front.name}`
             : `The ${bought.bands === 1 ? 'band' : `${whole(bought.bands)} bands`} of guards your gold buys at ${front.name} ${bought.bands === 1 ? 'leaves' : 'leave'} it at ${share(bought.readiness)}`
-        }. ${hungry ? `Food feeds no more men: march your armies to ${front.name}.` : `Raise men, or march your armies to ${front.name}.`}`
+        }. ${besidesGuards(waiting, front, hungry)}`
       : undefined;
   const lowers = !front
     ? ''
@@ -1121,6 +1121,26 @@ function whatCounts(
         ? ` ${bandTold ? 'A new band lowers it and eats' : `Guards at ${front.name} for ${GUARD_DETER_DAYS} days lower it and eat`} nothing; food feeds no more men.`
         : ` More men, or ${guards}, lower it.`;
   return `${hoard}${lowers}`;
+}
+
+/**
+ * What lowers the share when the guards the player's gold buys would not: more men, unless the
+ * realm's food feeds no more, and marching only an army that stands beyond WAR_FRONT_KM of the
+ * city, since one within it counts in full already.
+ */
+function besidesGuards(waiting: State, front: State['cities'][CityId], hungry: boolean): string {
+  const away = Object.values(waiting.armies).some(
+    (army) =>
+      army.owner === waiting.player &&
+      strengthOf(waiting, army) > 0 &&
+      !standsWithin(army, front.position, WAR_FRONT_KM),
+  );
+  const march = `march your armies to ${front.name}`;
+  if (hungry)
+    return away
+      ? `Food feeds no more men: ${march}.`
+      : 'Food feeds no more men, and every army of yours counts there already.';
+  return away ? `Raise men, or ${march}.` : 'Raise men.';
 }
 
 /**

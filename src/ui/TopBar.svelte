@@ -54,6 +54,8 @@
   const deserting = $derived(!fallen && desertionLine(game));
   // What the treasury does each day; trade pays in lumps as each caravan or ship arrives.
   const balance = $derived(dailyBalances(game, false).get(game.player));
+  // How long a store lasts counts the trade that comes in lumps over those days.
+  const lasting = $derived(dailyBalances(game).get(game.player));
   const trade = $derived(tradeIncome(game).get(game.player) ?? 0);
   const limits = $derived(limitsOf(game).get(game.player));
   const wars = $derived(warsOf(game, game.player));
@@ -81,7 +83,13 @@
   {:else if stores && balance}
     <span class="stores">
       {#each STORES as { key, name } (key)}
-        {@const note = storeNote(key, stores[key], balance[key], limits?.[key], granaries)}
+        {@const note = storeNote(
+          key,
+          stores[key],
+          (lasting ?? balance)[key],
+          limits?.[key],
+          granaries,
+        )}
         {@const lumps = key === 'gold' ? tradeLumpsText(trade) : undefined}
         <span
           class="store"

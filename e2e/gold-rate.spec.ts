@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { tradingRome } from './trade-game.ts';
-import { dropSave, openGame, pause, playDays, rome } from './support.ts';
+import { dailyBalances } from '../src/sim/systems/economy.ts';
+import { armyOf, dropSave, openGame, pause, playDays, rome } from './support.ts';
 
 test("the top bar's gold rate is what the treasury gains a day, with trade's lumps told apart", async ({
   page,
@@ -30,4 +31,29 @@ test("the top bar's gold rate is what the treasury gains a day, with trade's lum
     'title',
     /Trade adds about \d+\.\d gold a day on top, paid in lumps as each caravan or ship arrives\./,
   );
+});
+
+test('a treasury that falls between deliveries but gains with them is not said to run out', async ({
+  page,
+}) => {
+  const state = tradingRome();
+  const spearmen = state.formations[armyOf(state, rome).formations[0] ?? ('' as never)];
+  if (!spearmen) throw new Error('no spearmen');
+  const rates = () => ({
+    daily: dailyBalances(state, false).get(rome)?.gold ?? 0,
+    traded: dailyBalances(state).get(rome)?.gold ?? 0,
+  });
+  while (rates().daily >= 0) spearmen.men += 100;
+  expect(rates().traded).toBeGreaterThan(0);
+
+  await openGame(page);
+  await pause(page);
+  await dropSave(page, state);
+  await expect(page.getByTestId('time-controls-day')).toHaveAttribute(
+    'data-day',
+    String(state.day),
+  );
+  const gold = page.getByTestId('top-bar').getByTestId('store-gold');
+  await expect(gold.getByTestId('store-gold-change')).toHaveText(/^−\d+\.\d\/day$/);
+  await expect(gold.getByTestId('store-gold-note')).toHaveCount(0);
 });
