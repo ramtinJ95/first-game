@@ -1,0 +1,157 @@
+[
+ {
+  "file": "march-test.png",
+  "title": "March test: right-click on Capua's symbol, army panel reads Marching to Capua",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y1-d150-macedon-warning.png",
+  "title": "Y1 d150 warning: Macedon 95% near Capua, can also sail",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y2-d155-carthage-warning.png",
+  "title": "Y2 d155 warning: Carthage 81% near Roma",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y4-d86-carthage-warning.png",
+  "title": "Y4 d86 warning: Carthage 99% near Roma",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y4-d110-held-off.png",
+  "title": "Y4 d110: Carthage could have declared, guards and Legionaries held it off",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y5-d120-carthage-warning.png",
+  "title": "Y5 d120 warning: Carthage 80%, food feeds no more men",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y5-d248-carthage-warning.png",
+  "title": "Y5 d248 warning: Carthage 82% near Roma",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y6-d77-carthage-warning.png",
+  "title": "Y6 d77 warning: Carthage 86% near Roma",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y6-d355-two-powers-warning.png",
+  "title": "Y6 d355 warning: Carthage 100% and Macedon 83%",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y7-d169-macedon-climb.png",
+  "title": "Y7 d169 climb: Macedon 89% near Ariminum",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y7-d213-carthage-declares.png",
+  "title": "Y7 d213 declaration: Carthage on Rome; legion at Ariminum",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y7-d214-army-when-war-came.png",
+  "title": "Y7 d214 First Legion 5,400 at Ariminum ordered to Roma when Carthage declared",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y7-d306-host-on-arretium.png",
+  "title": "Y7 d306 Carthage host marching on Arretium, legion ordered there",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y7-d312-battle-arretium.png",
+  "title": "Y7 d312 battle near Arretium, 5,270 against 1,687",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y8-d2-peace-carthage.png",
+  "title": "Y8 d1 peace with Carthage: Carthage gives 700 gold",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y8-d229-macedon-warning.png",
+  "title": "Y8 d229 warning: Macedon 87% near Ariminum, can also sail",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y9-d2-macedon-warning.png",
+  "title": "Y9 d2 warning: Macedon 93% near Ariminum",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y9-d82-guards-lapse.png",
+  "title": "Y9 d82 guards stop counting in 10 days",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y9-d237-macedon-warning.png",
+  "title": "Y9 d237 warning: Macedon 90% near Ariminum",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y10-d33-macedon-warning.png",
+  "title": "Y10 d33 warning: Macedon 87%, nothing affordable",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y10-d86-macedon-climb.png",
+  "title": "Y10 d86 climb: Macedon 100% near Ariminum",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y10-d88-macedon-declares.png",
+  "title": "Y10 d88 declaration: Macedon on Rome near Ariminum",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y10-d89-army-when-war-came.png",
+  "title": "Y10 d89 First Legion 6,039 at Ariminum when Macedon declared",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y10-d151-battle-roma.png",
+  "title": "Y10 d151 Macedon lands 2,000 at Roma; 472 archers and the garrison",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y10-d314-macedon-peace-offer.png",
+  "title": "Y10 d313 Macedon offers peace; it would give 800 gold",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y10-d316-peace-macedon.png",
+  "title": "Y10 d315 peace with Macedon: Macedon gives 800 gold",
+  "kind": "screenshot"
+ },
+ {
+  "file": "y10-d365-treasury.png",
+  "title": "Y10 d365 treasury at the end: 2,403 gold, four cities",
+  "kind": "screenshot"
+ },
+ {
+  "file": "branch-y7-d311-siege-line.png",
+  "title": "Branch: siege line on Arretium, holds about 59 days",
+  "kind": "screenshot"
+ },
+ {
+  "file": "branch-y7-d325-danger-line.png",
+  "title": "Branch: danger line on Arretium, storm within 7 days, no army in time",
+  "kind": "screenshot"
+ },
+ {
+  "file": "branch-y7-d332-relief-battle.png",
+  "title": "Branch: the relief reaches Arretium before the storm",
+  "kind": "screenshot"
+ },
+ {
+  "file": "branch-y7-d333-arretium-fell.png",
+  "title": "Branch without relief: Arretium falls on day 333",
+  "kind": "screenshot"
+ }
+]

@@ -1,0 +1,327 @@
+[
+  {
+    "file": "warning-1280.png",
+    "title": "1280 × 720: a warning by a city stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "field-warning-1280.png",
+    "title": "1280 × 720: a warning by field armies stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "reminder-1280.png",
+    "title": "1280 × 720: a reminder whose first day of war has passed stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "reminder-at-peace-1280.png",
+    "title": "1280 × 720: the At peace list after a reminder whose first day of war has passed",
+    "kind": "screenshot"
+  },
+  {
+    "file": "training-warning-1280.png",
+    "title": "1280 × 720: a warning with men in training stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "training-reminder-1280.png",
+    "title": "1280 × 720: a reminder with men in training stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "city-reminder-1280.png",
+    "title": "1280 × 720: a reminder by a city stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "late-warning-1280.png",
+    "title": "1280 × 720: a first warning too late for any troop to train stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "late-warning-at-peace-1280.png",
+    "title": "1280 × 720: the At peace list after a first warning too late for any troop to train",
+    "kind": "screenshot"
+  },
+  {
+    "file": "two-warnings-1280.png",
+    "title": "1280 × 720: two warnings on one day stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "hungry-warning-1280.png",
+    "title": "1280 × 720: a warning by field armies to a realm whose food feeds no more men stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "longest-warning-1280.png",
+    "title": "1280 × 720: the longest warning, a climb told with guards that stop counting stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "longest-held-warning-1280.png",
+    "title": "1280 × 720: the longest climb, with lapsed guards, the treasury, the food and a war that holds the power back stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "longest-held-reminder-1280.png",
+    "title": "1280 × 720: the longest reminder, with lapsed guards, the treasury, the food and a war that holds the power back stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "longest-held-first-1280.png",
+    "title": "1280 × 720: the longest first warning, with lapsed guards, the treasury, the food and a war that holds the power back stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "guards-ahead-stop-1280.png",
+    "title": "1280 × 720: guards that stop counting in ten days, which would leave the power free to declare stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "staying-home-longest-1280.png",
+    "title": "1280 × 720: the longest warning, nine years on, which also says what Rome's staying home takes off stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "staying-home-ahead-1280.png",
+    "title": "1280 × 720: guards that stop counting in ten days, nine years on, which also says what Rome's staying home takes off stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "staying-home-warning-1280.png",
+    "title": "1280 × 720: a warning by a city, nine years on stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "staying-home-warning-at-peace-1280.png",
+    "title": "1280 × 720: the At peace list after a warning by a city, nine years on",
+    "kind": "screenshot"
+  },
+  {
+    "file": "war-declared-hungry-1280.png",
+    "title": "1280 × 720: a declaration of war, to a realm whose food feeds no more men stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "war-declared-1280.png",
+    "title": "1280 × 720: a declaration of war, to a realm that can raise no men stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "sailing-warning-1280.png",
+    "title": "1280 × 720: a warning by a city from a power that can also sail stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "sailing-declaration-1280.png",
+    "title": "1280 × 720: a declaration of war from a power that can also sail stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "storm-siege-1280.png",
+    "title": "1280 × 720: a siege of a city its besiegers can storm stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "relief-siege-1280.png",
+    "title": "1280 × 720: a siege of a city an army of the player can relieve stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "storm-danger-1280.png",
+    "title": "1280 × 720: a storm within a week that the nearest army is too few to stop stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "siege-joining-1280.png",
+    "title": "1280 × 720: a siege with a second host marching to join the besiegers stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "relief-named-1280.png",
+    "title": "1280 × 720: a siege the named army can break stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "relief-garrison-1280.png",
+    "title": "1280 × 720: a siege the army can break with the garrison beside it at the walls stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "siege-outlook-stop-1280.png",
+    "title": "1280 × 720: a siege told again when its relief can no longer break it within a week stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "fleet-march-on-1280.png",
+    "title": "1280 × 720: a fleet sailing for a port to march on a city stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "advance-finished-1280.png",
+    "title": "1280 × 720: an advance finished with nothing else studied stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "warning-1024.png",
+    "title": "1024 × 720: a warning by a city stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "field-warning-1024.png",
+    "title": "1024 × 720: a warning by field armies stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "training-warning-1024.png",
+    "title": "1024 × 720: a warning with men in training stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "training-reminder-1024.png",
+    "title": "1024 × 720: a reminder with men in training stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "city-reminder-1024.png",
+    "title": "1024 × 720: a reminder by a city stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "two-warnings-1024.png",
+    "title": "1024 × 720: two warnings on one day stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "hungry-warning-1024.png",
+    "title": "1024 × 720: a warning by field armies to a realm whose food feeds no more men stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "longest-warning-1024.png",
+    "title": "1024 × 720: the longest warning, a climb told with guards that stop counting stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "longest-held-warning-1024.png",
+    "title": "1024 × 720: the longest climb, with lapsed guards, the treasury, the food and a war that holds the power back stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "longest-held-reminder-1024.png",
+    "title": "1024 × 720: the longest reminder, with lapsed guards, the treasury, the food and a war that holds the power back stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "longest-held-first-1024.png",
+    "title": "1024 × 720: the longest first warning, with lapsed guards, the treasury, the food and a war that holds the power back stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "guards-ahead-stop-1024.png",
+    "title": "1024 × 720: guards that stop counting in ten days, which would leave the power free to declare stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "staying-home-longest-1024.png",
+    "title": "1024 × 720: the longest warning, nine years on, which also says what Rome's staying home takes off stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "staying-home-ahead-1024.png",
+    "title": "1024 × 720: guards that stop counting in ten days, nine years on, which also says what Rome's staying home takes off stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "staying-home-warning-1024.png",
+    "title": "1024 × 720: a warning by a city, nine years on stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "staying-home-warning-at-peace-1024.png",
+    "title": "1024 × 720: the At peace list after a warning by a city, nine years on",
+    "kind": "screenshot"
+  },
+  {
+    "file": "war-declared-hungry-1024.png",
+    "title": "1024 × 720: a declaration of war, to a realm whose food feeds no more men stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "war-declared-1024.png",
+    "title": "1024 × 720: a declaration of war, to a realm that can raise no men stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "sailing-warning-1024.png",
+    "title": "1024 × 720: a warning by a city from a power that can also sail stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "sailing-declaration-1024.png",
+    "title": "1024 × 720: a declaration of war from a power that can also sail stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "storm-siege-1024.png",
+    "title": "1024 × 720: a siege of a city its besiegers can storm stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "relief-siege-1024.png",
+    "title": "1024 × 720: a siege of a city an army of the player can relieve stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "storm-danger-1024.png",
+    "title": "1024 × 720: a storm within a week that the nearest army is too few to stop stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "siege-joining-1024.png",
+    "title": "1024 × 720: a siege with a second host marching to join the besiegers stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "relief-named-1024.png",
+    "title": "1024 × 720: a siege the named army can break stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "relief-garrison-1024.png",
+    "title": "1024 × 720: a siege the army can break with the garrison beside it at the walls stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "siege-outlook-stop-1024.png",
+    "title": "1024 × 720: a siege told again when its relief can no longer break it within a week stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "fleet-march-on-1024.png",
+    "title": "1024 × 720: a fleet sailing for a port to march on a city stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "advance-finished-1024.png",
+    "title": "1024 × 720: an advance finished with nothing else studied stops the game and is read to its last word",
+    "kind": "screenshot"
+  },
+  {
+    "file": "clip.gif",
+    "title": "News that stops the game is read whole in the corner at 1280 × 720 and 1024 × 720: the war warnings and a reminder, a declaration of war, a city in danger, fleets sighted, a weak siege, a battle, and an advance finished with nothing else studied",
+    "kind": "clip"
+  },
+  {
+    "file": "video.webm",
+    "title": "News that stops the game is read whole in the corner at 1280 × 720 and 1024 × 720: the war warnings and a reminder, a declaration of war, a city in danger, fleets sighted, a weak siege, a battle, and an advance finished with nothing else studied (video)",
+    "kind": "video"
+  },
+  {
+    "file": "trace.zip",
+    "title": "News that stops the game is read whole in the corner at 1280 × 720 and 1024 × 720: the war warnings and a reminder, a declaration of war, a city in danger, fleets sighted, a weak siege, a battle, and an advance finished with nothing else studied (Playwright trace)",
+    "kind": "trace"
+  }
+]

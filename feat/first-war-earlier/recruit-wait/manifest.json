@@ -1,0 +1,27 @@
+[
+  {
+    "file": "recruit-wait-first-day.png",
+    "title": "The card names the wait, its day, and that it counts on no other troops raised and no city lost",
+    "kind": "screenshot"
+  },
+  {
+    "file": "recruit-wait-named-day.png",
+    "title": "On the day the card named, with no order given between, a click on the same card raises the Spearmen at once, with no warning",
+    "kind": "screenshot"
+  },
+  {
+    "file": "clip.gif",
+    "title": "A Spearmen raise at Roma warns and names its day and what the wait counts on, and on that day, with nothing done between, it raises at once",
+    "kind": "clip"
+  },
+  {
+    "file": "video.webm",
+    "title": "A Spearmen raise at Roma warns and names its day and what the wait counts on, and on that day, with nothing done between, it raises at once (video)",
+    "kind": "video"
+  },
+  {
+    "file": "trace.zip",
+    "title": "A Spearmen raise at Roma warns and names its day and what the wait counts on, and on that day, with nothing done between, it raises at once (Playwright trace)",
+    "kind": "trace"
+  }
+]
