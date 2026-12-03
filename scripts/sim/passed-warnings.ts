@@ -1,14 +1,13 @@
 import { parseArgs } from 'node:util';
 import { threatNewsOfDay } from '../../src/app/threat-news.ts';
-import { canFight, strengthNear, strengthOf } from '../../src/sim/ai/situation.ts';
-import { warReadiness } from '../../src/sim/ai/war.ts';
-import { NOTICE_SHARE, WAR_FRONT_KM } from '../../src/sim/ai/thresholds.ts';
-import { weighedGarrison } from '../../src/sim/guards.ts';
+import { canFight } from '../../src/sim/ai/situation.ts';
+import { NOTICE_SHARE } from '../../src/sim/ai/thresholds.ts';
 import type { FactionId } from '../../src/sim/ids.ts';
 import { truceBetween } from '../../src/sim/peace/truce.ts';
 import type { GameState } from '../../src/sim/state/game-state.ts';
 import { powersFighting } from '../../src/sim/wars.ts';
 import { playCautiousRome, rome, warnedPowers, world } from '../cautious-rome.ts';
+import { endedBy, partsOf, type EndedBy, type Parts } from './warning-parts.ts';
 
 const { values } = parseArgs({
   options: {
@@ -26,72 +25,14 @@ const PASSED_DAYS = 30;
 /**
  * Why each warning of the prepared Rome of `npm run sim -- slide` passed: the stand it warned of
  * ended within PASSED_DAYS with no war on Rome. A stand that ends with the power still reckoned
- * is split into its parts from the day of the warning to the day it ended, each part measured
- * the same way on both days, by the path the power weighed at the warning: the power's own
- * strength, the field armies of the enemies its wars hold back, Rome's defence (its field armies
- * near the front and the city's garrison and guards, or all Rome's armies when the power pressed
- * them) and the odds it needs (the share Rome's full treasury and its staying home take off).
- * The part that lowered the odds most is the cause. Rome's answer is the defence that rose, or
+ * is split into the parts of the path the power weighed at the warning, the same way on both
+ * days (`endedBy` in `warning-parts.ts`), and the part that lowered the odds most is the cause. Rome's answer is the defence that rose, or
  * the treasury it spent. A stand that ends with the power no longer reckoned at all ended because
  * none of its armies stood ready to march, Rome was fought by another great power, or a truce
  * began.
  */
-interface Parts {
-  readiness: number;
-  own: number;
-  held: number;
-  /** Rome's defence at the front, and all Rome's armies, which the pressure path weighs. */
-  front: number;
-  all: number;
-  heldBy: readonly FactionId[];
-  hoard: number;
-  stayedHome: number;
-  pressed: boolean;
-}
-
-function partsOf(state: GameState, power: FactionId): Parts | undefined {
-  const r = warReadiness(state, world, power, rome);
-  const city = r && state.cities[r.front];
-  if (!r || !city) return undefined;
-  const armies = Object.values(state.armies);
-  const strengthOfFaction = (f: FactionId) =>
-    armies.filter((a) => a.owner === f).reduce((s, a) => s + strengthOf(state, a), 0);
-  const romans = armies.filter((a) => a.owner === rome);
-  return {
-    readiness: r.readiness,
-    own: strengthOfFaction(power),
-    held: r.heldBy.reduce((s, e) => s + strengthOfFaction(e), 0),
-    front:
-      strengthNear(state, romans, city.position, WAR_FRONT_KM) + weighedGarrison(city, state.day),
-    all: strengthOfFaction(rome),
-    heldBy: r.heldBy,
-    hoard: r.hoard,
-    stayedHome: r.stayedHome,
-    pressed: r.pressed,
-  };
-}
-
-/** By how much each part, changed alone from `at` to `now` in that order, multiplied the odds. */
-function factorsOf(at: Parts, now: Parts) {
-  const free = (own: number, held: number) => Math.max(1, own - held);
-  const defence = (p: Parts) => Math.max(1, at.pressed ? p.all : p.front);
-  const needs = (p: Parts) => (1 - p.hoard) * (1 - p.stayedHome);
-  return {
-    own: free(now.own, at.held) / free(at.own, at.held),
-    held: free(now.own, now.held) / free(now.own, at.held),
-    defence: defence(at) / defence(now),
-    needs: needs(at) / needs(now),
-  };
-}
-
 type Cause =
-  | 'rome answered'
-  | 'held back by a new war on a minor'
-  | 'held back by a new war on a great power'
-  | 'held back by a war it already fought'
-  | 'its own armies fell'
-  | "rome's spent treasury"
-  | 'odds it needs rose'
+  | EndedBy
   | 'armies not ready (sieges, battle, sea)'
   | 'Rome fought by another power'
   | 'truce'
@@ -139,7 +80,7 @@ function play(seed: number): Passed[] {
           if (!by) continue;
           const stand = open.get(by) ?? { warnings: [], answers: 0, wars: [] };
           stand.warnings.push(day);
-          stand.at = partsOf(after, by) ?? stand.at;
+          stand.at = partsOf(after, world, by, rome) ?? stand.at;
           open.set(by, stand);
         }
       }
@@ -158,11 +99,11 @@ function play(seed: number): Passed[] {
         open.delete(power.id);
         const recent = stand.warnings.filter((d) => day - d <= PASSED_DAYS);
         if (recent.length === 0) continue;
-        const cause = causeOf(after, power.id, stand.at, stand.wars);
-        const now = partsOf(after, power.id);
+        const cause = causeOf(after, power.id, stand.at);
+        const now = partsOf(after, world, power.id, rome);
         const f = (p: Parts | undefined) =>
           p
-            ? `ready ${p.readiness.toFixed(2)} own ${Math.round(p.own)} held ${Math.round(p.held)} front ${Math.round(p.front)} all ${Math.round(p.all)} hoard ${p.hoard.toFixed(2)} home ${p.stayedHome.toFixed(3)}${p.pressed ? ' pressed' : ''} by ${p.heldBy.join('+') || '-'}`
+            ? `ready ${p.readiness.toFixed(2)} own ${Math.round(p.own)} free ${Math.round(p.free)} pressure-free ${Math.round(p.pressureFree)} front ${Math.round(p.front)} all ${Math.round(p.all)} hoard ${p.hoard.toFixed(2)} home ${p.stayedHome.toFixed(3)}${p.pressed ? ' pressed' : ''} by ${p.heldBy.join('+') || '-'}`
             : 'not reckoned';
         const armies = Object.values(after.armies)
           .filter((a) => a.owner === power.id)
@@ -194,15 +135,10 @@ function play(seed: number): Passed[] {
   return out;
 }
 
-function causeOf(
-  state: GameState,
-  power: FactionId,
-  at: Parts | undefined,
-  wars: readonly { against: FactionId; kind: string }[],
-): Cause {
+function causeOf(state: GameState, power: FactionId, at: Parts | undefined): Cause {
   if (powersFighting(state, rome, power).length > 0) return 'Rome fought by another power';
   if (truceBetween(state, power, rome)) return 'truce';
-  const now = partsOf(state, power);
+  const now = partsOf(state, world, power, rome);
   if (!now) {
     const ready = Object.values(state.armies).some(
       (a) =>
@@ -213,18 +149,7 @@ function causeOf(
     return ready ? 'other' : 'armies not ready (sieges, battle, sea)';
   }
   if (!at || now.readiness >= NOTICE_SHARE) return 'other';
-  const factors = factorsOf(at, now);
-  const [worst] = Object.entries(factors).sort((x, y) => x[1] - y[1]);
-  if (worst?.[0] === 'defence') return 'rome answered';
-  if (worst?.[0] === 'needs')
-    return now.hoard < at.hoard ? "rome's spent treasury" : 'odds it needs rose';
-  if (worst?.[0] === 'own') return 'its own armies fell';
-  const newly = now.heldBy.filter((e) => !at.heldBy.includes(e));
-  if (newly.length > 0)
-    return wars.some((w) => newly.includes(w.against) && w.kind === 'greatPower')
-      ? 'held back by a new war on a great power'
-      : 'held back by a new war on a minor';
-  return 'held back by a war it already fought';
+  return endedBy(at, now, (e) => state.factions[e]?.kind === 'greatPower');
 }
 
 const from = Number(values.from);

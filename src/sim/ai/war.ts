@@ -130,6 +130,10 @@ export interface WarReadiness {
   readonly heldBy: readonly FactionId[];
   /** The share by which the other's staying in the cities the map gave it lowers the odds it needs (STAY_HOME_PER_YEAR), 0 when it does not. */
   readonly stayedHome: number;
+  /** The power's whole strength, and what is left of it after its wars, by the odds and by rival pressure. */
+  readonly own: number;
+  readonly free: number;
+  readonly pressureFree: number;
 }
 
 /**
@@ -164,6 +168,9 @@ export function warReadiness(
     front: near.front.city.id,
     pressed: near.pressed,
     heldBy: reckoning.heldBy,
+    own: reckoning.own,
+    free: reckoning.free,
+    pressureFree: reckoning.pressureFree,
   };
 }
 
@@ -313,7 +320,9 @@ function reckon(context: Context) {
   };
 
   return {
+    own: strength.get(faction) ?? 0,
     free,
+    pressureFree,
     heldBy,
     rivals,
     frontOf,
