@@ -24,6 +24,8 @@ const { values } = parseArgs({
     /** Reckon the odds as main did before RIVAL_ODDS capped them: distance raises the odds against a rival too. */
     'rival-distance': { type: 'boolean', default: false },
     trace: { type: 'string' },
+    /** Play the prepared Rome of `npm run sim -- slide` instead, which fights back and prepares at each warning. */
+    prepared: { type: 'boolean', default: false },
     json: { type: 'boolean', default: false },
   },
 });
@@ -235,7 +237,13 @@ for (let seed = from; seed < from + seeds; seed++) {
       }
       if (after.day % every === 0) samples.push(...sample(after));
     },
-    { peaceful: true, answer: true, follows: true, guards: 'enough' },
+    {
+      peaceful: true,
+      answer: true,
+      follows: true,
+      guards: 'enough',
+      ...(values.prepared ? { fights: true, prepares: true } : {}),
+    },
   );
   const byPower = new Map<FactionId, Sample[]>();
   for (const s of samples) byPower.set(s.power, [...(byPower.get(s.power) ?? []), s]);

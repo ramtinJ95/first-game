@@ -159,10 +159,14 @@ interface Game {
   lostAt: { capital: number; front: number; elsewhere: number };
   /** The wars on Rome by a great power in which Rome lost no city to it, or that ended in a peace the enemy paid for. */
   warsHeld: number;
+  /** Warnings whose power's stand on notice ended within PASSED_DAYS of them with no war on Rome. */
+  passed: number;
 }
 
 /** The share the eighteenth play-through's Macedon stood at, held off for two years. */
 const HELD_SHARE = 0.85;
+/** A warning passed when its power's stand ended this soon after it, with no war. */
+const PASSED_DAYS = 30;
 
 function romeNow(state: GameState) {
   const cities = Object.values(state.cities).filter((c) => c.owner === rome);
@@ -237,7 +241,10 @@ function play(player: Player, seed: number, years: number): Game {
     heldDays: 0,
     lostAt: { capital: 0, front: 0, elsewhere: 0 },
     warsHeld: 0,
+    passed: 0,
   };
+  /** The days of each great power's warnings since its stand on notice began. */
+  const warnedOn = new Map<FactionId, number[]>();
   /** Each great power at war with Rome, and whether it has taken a city of Rome's in that war. */
   const wars = new Map<FactionId, boolean>();
   const heldSince = new Map<FactionId, number>();
@@ -270,7 +277,12 @@ function play(player: Player, seed: number, years: number): Game {
       if (news.some((alert) => alert.pause)) game.stops++;
       for (const alert of news) {
         if (alert.kind !== 'warThreat') continue;
-        const named = warnedPowers(alert.text).length;
+        const powers = warnedPowers(alert.text);
+        const named = powers.length;
+        for (const name of powers) {
+          const by = Object.values(after.factions).find((f) => f.name === name)?.id;
+          if (by) warnedOn.set(by, [...(warnedOn.get(by) ?? []), day]);
+        }
         game.warnings += named;
         year.warnings = (year.warnings ?? 0) + named;
         if ((after.factions[rome]?.stores.manpower ?? 0) < CHEAPEST_MEN)
@@ -317,6 +329,13 @@ function play(player: Player, seed: number, years: number): Game {
         const declared = events.some(
           (e) => e.kind === 'warDeclared' && e.by === power.id && e.against === rome,
         );
+        if (declared) warnedOn.delete(power.id);
+        else if (power.noticeSince === null && warnedOn.has(power.id)) {
+          game.passed += (warnedOn.get(power.id) ?? []).filter(
+            (d) => day - d <= PASSED_DAYS,
+          ).length;
+          warnedOn.delete(power.id);
+        }
         const high = (warReadiness(after, world, power.id, rome)?.readiness ?? 0) >= HELD_SHARE;
         const since = heldSince.get(power.id);
         if (since !== undefined && (!high || declared)) {
@@ -421,7 +440,7 @@ function print(games: readonly Game[]) {
       `By period: wars on Rome in years 1–5 ${sum((g) => early(g.warDays))}, in years 6–10 ${sum((g) => late(g.warDays))}; cities lost in years 1–5 ${sum((g) => early(g.lossDays))}, in years 6–10 ${sum((g) => late(g.lossDays))}.`,
     );
     console.log(
-      `Summary: | ${values.label} | ${player} | cities lost ${sum((g) => g.citiesLost)} (median ${median(mine.map((g) => g.citiesLost))}) | falls ${mine.filter((g) => g.fellOn !== null).length} | games with a war ${mine.filter((g) => g.wars > 0).length} | wars on Rome ${sum((g) => g.wars)}, held ${sum((g) => g.warsHeld ?? 0)} | lost at the capital ${sum((g) => g.lostAt?.capital ?? 0)}, at the named front ${sum((g) => g.lostAt?.front ?? 0)}, elsewhere ${sum((g) => g.lostAt?.elsewhere ?? 0)} | warnings a game ${(sum((g) => g.warnings) / mine.length).toFixed(1)} | stops a game ${(sum((g) => g.stops) / mine.length).toFixed(1)} | wars above the last stop ${sum((g) => g.warsAboveStop ?? 0)} | by the rule before, beside it: stops a game ${(sum((g) => g.stopsOld ?? 0) / mine.length).toFixed(1)}, wars above the last stop ${sum((g) => g.warsAboveStopOld ?? 0)} | longest held at ${HELD_SHARE * 100}% or more without a war ${Math.max(0, ...mine.map((g) => g.heldDays ?? 0))} days (median ${median(mine.map((g) => g.heldDays ?? 0))}) | cities at end ${spread(mine.map((g) => g.years.at(-1)?.cities ?? 0))} | men at end ${spread(mine.map((g) => g.years.at(-1)?.men ?? 0))} | gold at end ${spread(mine.map((g) => g.years.at(-1)?.gold ?? 0))} |`,
+      `Summary: | ${values.label} | ${player} | cities lost ${sum((g) => g.citiesLost)} (median ${median(mine.map((g) => g.citiesLost))}) | falls ${mine.filter((g) => g.fellOn !== null).length} | games with a war ${mine.filter((g) => g.wars > 0).length} | wars on Rome ${sum((g) => g.wars)}, held ${sum((g) => g.warsHeld ?? 0)} | lost at the capital ${sum((g) => g.lostAt?.capital ?? 0)}, at the named front ${sum((g) => g.lostAt?.front ?? 0)}, elsewhere ${sum((g) => g.lostAt?.elsewhere ?? 0)} | first war on Rome by year ${spread(mine.map((g) => (g.warDays[0] === undefined ? g.years.length + 1 : Math.floor((g.warDays[0] - 1) / 365) + 1)))} (${Math.max(0, ...mine.map((g) => g.years.length)) + 1} is none), in years 2–4 in ${mine.filter((g) => g.warDays[0] !== undefined && g.warDays[0] > 365 && g.warDays[0] <= 4 * 365).length} | warnings a game ${(sum((g) => g.warnings) / mine.length).toFixed(1)}, passed within ${PASSED_DAYS} days with no war ${(sum((g) => g.passed ?? 0) / mine.length).toFixed(1)} | stops a game ${(sum((g) => g.stops) / mine.length).toFixed(1)} | wars above the last stop ${sum((g) => g.warsAboveStop ?? 0)} | by the rule before, beside it: stops a game ${(sum((g) => g.stopsOld ?? 0) / mine.length).toFixed(1)}, wars above the last stop ${sum((g) => g.warsAboveStopOld ?? 0)} | longest held at ${HELD_SHARE * 100}% or more without a war ${Math.max(0, ...mine.map((g) => g.heldDays ?? 0))} days (median ${median(mine.map((g) => g.heldDays ?? 0))}) | cities at end ${spread(mine.map((g) => g.years.at(-1)?.cities ?? 0))} | men at end ${spread(mine.map((g) => g.years.at(-1)?.men ?? 0))} | gold at end ${spread(mine.map((g) => g.years.at(-1)?.gold ?? 0))} |`,
     );
   }
 }

@@ -13,7 +13,13 @@ import { ADMIN_CITIES, limitsOf } from '../systems/economy.ts';
 import { buildWorld } from '../world/world.ts';
 import { buildFixture, FIXTURE, fixtureWorld, onNotice } from '../fixture.ts';
 import { decideOrders } from './decide.ts';
-import { HOARD_ODDS_SHARE, STAY_HOME_CAP, STAY_HOME_PER_YEAR } from './thresholds.ts';
+import {
+  HOARD_ODDS_SHARE,
+  MUSTER_SHARE,
+  NOTICE_SHARE,
+  STAY_HOME_CAP,
+  STAY_HOME_PER_YEAR,
+} from './thresholds.ts';
 import { warReadiness } from './war.ts';
 import { GUARD_BAND, GUARD_DAYS, GUARD_DETER_DAYS } from '../guards.ts';
 
@@ -304,5 +310,61 @@ describe('guards a great power weighs before it declares', () => {
     );
     expect(declarations(state)).toEqual([{ kind: 'declareWar', faction: carthage, against: rome }]);
     expectConsistent(state);
+  });
+});
+
+describe('a power near war with the player in years 2 to 4', () => {
+  const caralis = 'caralis' as FactionId;
+
+  /** Carthage at peace with all, free to declare on Caralis alone, beside Rome with `romans` spearmen on the given day. */
+  function nearRome(day: number, romans: number): GameState {
+    const state = newGame(map, { seed: 1, player: 'rome' });
+    for (const faction of Object.values(state.factions))
+      if (faction.kind === 'minor' && faction.id !== caralis)
+        state.truces[warKey(carthage, faction.id)] = {
+          since: state.day,
+          endsOn: (day + 365) as Day,
+        };
+    state.day = day as Day;
+    spearmenOf(state, carthage).men = 6500;
+    spearmenOf(state, rome).men = romans;
+    return state;
+  }
+  const yearTwo = 366;
+  const readiness = (state: GameState) => warReadiness(state, world, carthage, rome)?.readiness;
+
+  test(`keeps its armies for the player at ${MUSTER_SHARE * 100}% or more of what it needs, though a minor lies open`, () => {
+    const state = nearRome(yearTwo, 8000);
+    expect(readiness(state)).toBeGreaterThanOrEqual(MUSTER_SHARE);
+    expect(readiness(state)).toBeLessThan(NOTICE_SHARE);
+    expect(declarations(state)).toEqual([]);
+    expectConsistent(state);
+  });
+
+  test('declares on the minor when it stands lower against the player', () => {
+    const state = nearRome(yearTwo, 12_000);
+    expect(readiness(state)).toBeLessThan(MUSTER_SHARE);
+    expect(declarations(state)).toEqual([
+      { kind: 'declareWar', faction: carthage, against: caralis },
+    ]);
+    expectConsistent(state);
+  });
+
+  test('keeps them to the last day of the fourth year', () => {
+    const state = nearRome(4 * 365, 8000);
+    expect(readiness(state)).toBeGreaterThanOrEqual(MUSTER_SHARE);
+    expect(declarations(state)).toEqual([]);
+    expectConsistent(state);
+  });
+
+  test('declares on the minor in the first year and from the fifth', () => {
+    for (const day of [yearTwo - 1, 4 * 365 + 1]) {
+      const state = nearRome(day, 8000);
+      expect(readiness(state)).toBeGreaterThanOrEqual(MUSTER_SHARE);
+      expect(declarations(state)).toEqual([
+        { kind: 'declareWar', faction: carthage, against: caralis },
+      ]);
+      expectConsistent(state);
+    }
   });
 });

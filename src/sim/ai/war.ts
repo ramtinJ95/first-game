@@ -24,6 +24,9 @@ import {
   COALITION_ODDS,
   HOARD_ODDS_SHARE,
   LEADER_SHARE,
+  MUSTER_FROM_YEAR,
+  MUSTER_SHARE,
+  MUSTER_UNTIL_YEAR,
   PEACE_WAR_ODDS,
   RIVAL_ODDS,
   NOTICE_DAYS,
@@ -66,9 +69,12 @@ export function warDeclaration(context: Context): Order[] {
   if (!reckoning || reckoning.free <= 0) return [];
   const { faction, state } = context;
   const since = state.factions[faction]?.noticeSince ?? null;
+  const mustering = musters(state, reckoning);
   // The player is declared on only after the notice its warning gives.
   const may = (against: FactionId) =>
-    against !== state.player || (since !== null && state.day - since >= NOTICE_DAYS);
+    against === state.player
+      ? since !== null && state.day - since >= NOTICE_DAYS
+      : !mustering || state.factions[against]?.kind === 'greatPower';
   let best: { against: FactionId; score: number } | undefined;
   for (const { id, bound } of reckoning.candidates) {
     if (best && bound <= best.score) break;
@@ -90,6 +96,26 @@ export function warDeclaration(context: Context): Order[] {
   return pressed ? [{ kind: 'declareWar', faction, against: pressed.against }] : [];
 }
 
+/**
+ * Whether the power keeps its armies for a war on the player: from MUSTER_FROM_YEAR to
+ * MUSTER_UNTIL_YEAR, while it stands at MUSTER_SHARE or more of what it needs against the player.
+ */
+function musters(state: State, reckoning: Reckoning): boolean {
+  const year = Math.floor((state.day - 1) / 365) + 1;
+  if (year < MUSTER_FROM_YEAR || year > MUSTER_UNTIL_YEAR) return false;
+  return (readinessOn(reckoning, state.player)?.readiness ?? 0) >= MUSTER_SHARE;
+}
+
+/** The power's odds against another, or its pressure over RIVAL_PRESSURE_ODDS where that stands nearer. */
+function readinessOn(reckoning: Reckoning, against: FactionId) {
+  if (!reckoning.eligible.has(against)) return undefined;
+  const front = reckoning.frontOf(against);
+  if (!front) return undefined;
+  const pressure = (reckoning.pressureOn(against) ?? 0) / RIVAL_PRESSURE_ODDS;
+  const odds = reckoning.scoreOf(against, reckoning.measure(against, front.city), front.km);
+  return { readiness: Math.max(odds, pressure), pressed: pressure > odds, front };
+}
+
 /** How near a power stands to declaring war on another, by the reckoning of `warDeclaration`. */
 export interface WarReadiness {
   /** Its odds over the odds it needs: at 1 or more it declares, unless another neighbour scores higher. */
@@ -104,6 +130,10 @@ export interface WarReadiness {
   readonly heldBy: readonly FactionId[];
   /** The share by which the other's staying in the cities the map gave it lowers the odds it needs (STAY_HOME_PER_YEAR), 0 when it does not. */
   readonly stayedHome: number;
+  /** The power's whole strength, and what is left of it after its wars, by the odds and by rival pressure. */
+  readonly own: number;
+  readonly free: number;
+  readonly pressureFree: number;
 }
 
 /**
@@ -129,20 +159,22 @@ export function warReadiness(
     router: createRouter(state, world, faction),
   };
   const reckoning = reckon(context);
-  if (!reckoning?.eligible.has(against)) return undefined;
-  const front = reckoning.frontOf(against);
-  if (!front) return undefined;
-  const pressure = (reckoning.pressureOn(against) ?? 0) / RIVAL_PRESSURE_ODDS;
-  const odds = reckoning.scoreOf(against, reckoning.measure(against, front.city), front.km);
+  const near = reckoning && readinessOn(reckoning, against);
+  if (!reckoning || !near) return undefined;
   return {
-    readiness: Math.max(odds, pressure),
+    readiness: near.readiness,
     hoard: reckoning.hoardShare(against),
     stayedHome: reckoning.stayedHome(against),
-    front: front.city.id,
-    pressed: pressure > odds,
+    front: near.front.city.id,
+    pressed: near.pressed,
     heldBy: reckoning.heldBy,
+    own: reckoning.own,
+    free: reckoning.free,
+    pressureFree: reckoning.pressureFree,
   };
 }
+
+type Reckoning = NonNullable<ReturnType<typeof reckon>>;
 
 /** The day's reckoning of war: its free strength, the neighbours it might declare on, and its odds against each. */
 function reckon(context: Context) {
@@ -288,7 +320,9 @@ function reckon(context: Context) {
   };
 
   return {
+    own: strength.get(faction) ?? 0,
     free,
+    pressureFree,
     heldBy,
     rivals,
     frontOf,
