@@ -25,7 +25,7 @@ import type { GameState } from '../sim/state/game-state.ts';
 import { tick } from '../sim/tick.ts';
 import { buildWorld } from '../sim/world/world.ts';
 import { alertsOfDay, sightingsOfDay, type Alert } from './alerts.ts';
-import { cityDanger } from './city-danger.ts';
+import { cityDanger, reliefWithin } from './city-danger.ts';
 
 const world = buildWorld(map);
 
@@ -308,3 +308,34 @@ describe('a host marching to join the besiegers in the relief a siege line weigh
     );
   });
 });
+
+describe('the relief weighed against a host that arrives between its armies', () => {
+  it('begins its battle with the army soonest to meet the besiegers, though another stands nearer', () => {
+    const start = arretiumBesiegedTomorrow({ legion: 4400, second: 0 });
+    const point = cityPoint('arretium');
+    marchOnArretium(punicHost(start, 2000, { x: point.x - 300, y: point.y - 150 }));
+    const { state } = until(start, 'siegeBegan');
+    const legion = armyOf(state, rome);
+    // 234 km out beyond the Apennines, it meets the besiegers on the 16th day, after the host
+    // of 2,000 marching to join them has come.
+    legion.activity = { kind: 'idle', position: { x: point.x + 180, y: point.y - 150 } };
+    const id = allocateId(state, 'army');
+    state.armies[id] = { ...legion, id, name: 'Second Legion', formations: [] };
+    // 242 km out on open ground, it meets them on the 9th, before that host.
+    withFormations(state, required(state.armies[id]), [['spearmen', 1000]]);
+    required(state.armies[id]).activity = {
+      kind: 'idle',
+      position: { x: point.x + 120, y: point.y + 210 },
+    };
+    expectConsistent(state);
+    const relief = required(reliefWithin(state, world, ARRETIUM, 30));
+    expect(relief.armies[0]).toBe(id);
+    expect(relief.besiegers).toBe(2000);
+    expect(relief.enough).toBe(true);
+  });
+});
+
+function required<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error('missing');
+  return value;
+}

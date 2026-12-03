@@ -190,7 +190,7 @@ export function cityDanger(
 
 /** The player's armies a siege line weighs against the besiegers of its city. */
 export interface Relief {
-  /** Nearest first: those that break the siege together, or, when too few, all that arrive in time. */
+  /** Soonest to meet the besiegers first: those that break the siege together, or, when too few, all that arrive in time. */
   armies: ArmyId[];
   /** Whether they weigh what the AI needs to relieve a city of its own (`reliefOf`). */
   enough: boolean;
@@ -204,7 +204,7 @@ export interface Relief {
 /**
  * The player's armies that march to the besieged city and meet its besiegers within `days`,
  * and break its siege, by the AI's own reckoning for relieving a city of its own
- * (`reliefOf`): nearest first, each idle or marching army that can fight, is no remnant,
+ * (`reliefOf`): soonest to meet the besiegers first, each idle or marching army that can fight, is no remnant,
  * stands at no other besieged city of the player and is not in `except`, until together, with
  * the garrison when one of them meets the besiegers at its walls, they weigh RELIEF_ODDS times
  * the besiegers and the enemy armies marching on the city (`siegeForces`) that arrive by the
@@ -233,16 +233,14 @@ export function reliefWithin(
         distance(at.position, point) <= SIEGE_DISTANCE
       );
     });
-  const near = Object.values(game.armies)
-    .flatMap((army) => {
-      const { activity } = army;
-      if (army.owner !== game.player || except.has(army.id)) return [];
-      if (activity.kind !== 'idle' && activity.kind !== 'marching') return [];
-      if (!canFight(game, army) || menOf(game, army) < REMNANT_MEN || atOther(activity.position))
-        return [];
-      return [{ army, at: activity.position }];
-    })
-    .sort((a, b) => distance(a.at, city.position) - distance(b.at, city.position));
+  const near = Object.values(game.armies).flatMap((army) => {
+    const { activity } = army;
+    if (army.owner !== game.player || except.has(army.id)) return [];
+    if (activity.kind !== 'idle' && activity.kind !== 'marching') return [];
+    if (!canFight(game, army) || menOf(game, army) < REMNANT_MEN || atOther(activity.position))
+      return [];
+    return [{ army, at: activity.position }];
+  });
   const meetings = new Map<ArmyId, { days: number; atWalls: boolean } | undefined>();
   const meeting = ({ army, at }: { army: DeepReadonly<Army>; at: DeepReadonly<MapPoint> }) => {
     if (!meetings.has(army.id)) {
@@ -254,6 +252,13 @@ export function reliefWithin(
     }
     return meetings.get(army.id);
   };
+  // Soonest to meet the besiegers first, so the day the relief's battle begins is that of the
+  // first army that can go, whichever enemies are weighed against it.
+  const soonest = (candidate: (typeof near)[number]) => meeting(candidate)?.days ?? Infinity;
+  near.sort(
+    (a, b) =>
+      soonest(a) - soonest(b) || distance(a.at, city.position) - distance(b.at, city.position),
+  );
   // A host marching on the city opposes the relief only if it arrives by the day the relief's
   // battle begins, and that day depends on which armies the relief takes, so settle it.
   const weigh = (battle: number) => {
@@ -274,15 +279,10 @@ export function reliefWithin(
     );
     return { ...found, besiegers, first };
   };
-  let weighed = weigh(Infinity);
-  for (let pass = 0; pass < 3 && weighed.first < Infinity; pass++) {
-    const next = weigh(weighed.first);
-    if (next.first === weighed.first) {
-      weighed = next;
-      break;
-    }
-    weighed = next;
-  }
+  // Every host when no relief can go, or, should the battle day not hold, as the safe reading.
+  const all = weigh(Infinity);
+  const timed = weigh(all.first);
+  const weighed = timed.first === all.first ? timed : all;
   const { relief, enough, garrison, besiegers } = weighed;
   const men = (armies: readonly DeepReadonly<Army>[]) =>
     armies.reduce((sum, army) => sum + menOf(game, army), 0);
