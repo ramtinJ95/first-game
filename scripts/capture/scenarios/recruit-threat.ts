@@ -115,12 +115,12 @@ export default defineScenario({
     await openRoma(page, carthageBesiegesLepcis());
     const unweighed = page.getByTestId('recruit-threat').first();
     await expect(unweighed).toContainText(
-      /It weighs no war on you .*, as none of its armies is free then, so the card cannot say what they change$/,
+      /It weighs no war on you .*, so the card cannot say what they change$/,
     );
     await page.getByTestId('recruit-cards').scrollIntoViewIfNeeded();
     await shot(
       'recruit-threat-unweighed',
-      "Carthage's only host will be besieging Lepcis Magna by the muster, so no army of its own is free to weigh a war on Rome: the card says so, not 0%, at 1280 by 720",
+      "Carthage's only host will be besieging Lepcis Magna by the muster, so it weighs no war on Rome by then: the card says so, not 0%, at 1280 by 720",
     );
   },
 });

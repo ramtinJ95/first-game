@@ -385,7 +385,7 @@ describe('a recruit card while every army of the power will stand at a siege', (
     const [card] =
       recruitThreats(state, [], cityOf(state, 'roma'), world, ['spearmen']).get('spearmen') ?? [];
     expect(card?.text).toMatch(
-      /^Carthage \d+% now\. It weighs no war on you from tomorrow, once paid, to Year 1, day \d+, when they muster, as none of its armies is free then, so the card cannot say what they change$/,
+      /^Carthage \d+% now\. It weighs no war on you from tomorrow, once paid, to Year 1, day \d+, when they muster, so the card cannot say what they change$/,
     );
     expect(card?.text).not.toMatch(/(^|\D)0%/);
   });

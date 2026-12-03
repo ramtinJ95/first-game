@@ -307,8 +307,7 @@ function renewed(state: GameState): GameState {
 
 /**
  * Each power's share of the strength it needs against the player on the state, for each power
- * that weighs a war on the player that day: none while no army of its own is free to march,
- * as when every one stands at a siege or in a battle.
+ * that weighs a war on the player that day, and none for a power that reckons no war on it.
  */
 function sharesOf(
   state: State,
@@ -325,9 +324,10 @@ function sharesOf(
 
 /**
  * "Carthage 81% now, 81% once paid. It weighs no war on you on Year 1, day 16, when they muster,
- * as none of its armies is free then, so the card cannot say what they change": the days played
- * with no order of any power leave every army of the power at a siege or in a battle, where the
- * share it declares by is not reckoned.
+ * so the card cannot say what they change": on a day played with no order of any power the power
+ * reckons no war on the player, as when every army of its own stands at a siege or in a battle,
+ * or when it holds no city left in reach, so there is no share to tell and the card names no
+ * cause it cannot know.
  */
 function unweighedText(
   state: State,
@@ -347,7 +347,7 @@ function unweighedText(
       : paid === undefined
         ? 'tomorrow, once paid'
         : `on ${dateText(forecast.musters)}, when they muster`;
-  return `${name} ${share(forecast.now)} now${once}${then}. It weighs no war on you ${when}, as none of its armies is free then, so the card cannot say what they change`;
+  return `${name} ${share(forecast.now)} now${once}${then}. It weighs no war on you ${when}, so the card cannot say what they change`;
 }
 
 /**
