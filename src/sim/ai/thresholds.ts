@@ -48,8 +48,8 @@ export const NOTICE_DAYS = 30;
  * play-through, when a prepared Rome met only warnings in years 1 to 6: each warning was answered
  * and the power turned back to the minors, and its armies left with it. With the prepared Rome of
  * `npm run sim -- slide`, seeds 1 to 20, the first war on Rome came in years 2 to 4 in 13 games
- * against 2. In year 1 too, the first war came in that year in most games, before Rome's gold
- * could answer a warning; for all ten years, Rome met nearly four wars a game.
+ * against 2. A power on notice that kept its armies from day 1 brought the first war in year 1,
+ * before Rome's gold could answer a warning, and one that kept them to year 10 nearly four wars a game.
  */
 export const MUSTER_SHARE = 0.6;
 export const MUSTER_FROM_YEAR = 2;
