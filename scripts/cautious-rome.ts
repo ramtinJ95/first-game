@@ -620,8 +620,9 @@ function reliefFor(
   if (!capital || enemiesOf(after).length === 0) return;
   const near = (point: { x: number; y: number } | undefined) =>
     point !== undefined && distance(point, capital.position) <= THREAT_KM;
+  const saw = sightOf(before, world, rome);
   const sees = sightOf(after, world, rome);
-  const sightings = sightingsOfDay(before, after, sightOf(before, world, rome), sees, world, told);
+  const sightings = sightingsOfDay(before, after, saw, sees, world, told);
   const toCapital = new RegExp(`(marching on|sailing for|to march on) ${capital.name}\\b`);
   for (const line of sightings) {
     if (!toCapital.test(line.text)) continue;
@@ -640,7 +641,7 @@ function reliefFor(
   const lines: Alert[] = Object.values(after.sieges).some(
     (siege) => after.cities[siege.city]?.owner === rome,
   )
-    ? alertsOfDay(before, after, events, undefined, told, world, sees)
+    ? alertsOfDay(before, after, events, undefined, told, world, sees, saw)
     : [];
   for (const line of lines) {
     if (line.kind !== 'siegeBegan' && line.kind !== 'cityInDanger' && line.kind !== 'siegeOutlook')

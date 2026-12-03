@@ -260,7 +260,7 @@ export function reliefWithin(
     besiegers,
     near,
     (candidate) => (meeting(candidate)?.days ?? Infinity) <= days,
-    (candidate) => !!meeting(candidate)?.atWalls,
+    meeting,
   );
   const men = (armies: readonly DeepReadonly<Army>[]) =>
     armies.reduce((sum, army) => sum + menOf(game, army), 0);

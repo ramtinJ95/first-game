@@ -55,10 +55,12 @@ import {
 /**
  * The armies that march to lift a siege of the city by these besiegers: from the first of
  * `near`, which comes nearest first, each that `goes`, until together they weigh RELIEF_ODDS
- * times the besiegers. The city's garrison weighs with them, beside the first of them that
- * meets the besiegers `atWalls`, as it fights in the battle there (`wallsBeside`). When all of
- * them together weigh less, `enough` is false and `relief` holds them all. `garrison` is the
- * men of the garrison counted.
+ * times the besiegers. The city's garrison weighs with them when the battle is at its walls,
+ * as it fights there (`wallsBeside`): when every one of them that `meets` the besiegers on the
+ * first day any of them does meets them within SIEGE_DISTANCE of the city. An army that meets
+ * them farther out on that day draws the battle away from the walls. When all of them
+ * together weigh less, `enough` is false and `relief` holds them all. `garrison` is the men of
+ * the garrison counted.
  */
 export function reliefOf<T extends { army: ArmyView }>(
   state: State,
@@ -66,23 +68,28 @@ export function reliefOf<T extends { army: ArmyView }>(
   besiegers: readonly ArmyView[],
   near: readonly T[],
   goes: (candidate: T) => boolean,
-  atWalls: (candidate: T) => boolean,
+  meets: (candidate: T) => { days: number; atWalls: boolean } | undefined,
 ): { relief: T[]; enough: boolean; garrison: number } {
   const needed = RELIEF_ODDS * besiegers.reduce((sum, army) => sum + strengthOf(state, army), 0);
   const relief: T[] = [];
-  let gathered = 0;
-  let garrison = 0;
+  let fielded = 0;
+  let first: { days: number; atWalls: boolean; army: ArmyView } | undefined;
+  const garrisonOf = () =>
+    first?.atWalls && city.garrison >= 1
+      ? { men: Math.floor(city.garrison), strength: garrisonStrength(city.garrison, first.army) }
+      : { men: 0, strength: 0 };
   for (const candidate of near) {
-    if (gathered >= needed) break;
+    if (fielded + garrisonOf().strength >= needed) break;
     if (!goes(candidate)) continue;
     relief.push(candidate);
-    gathered += strengthOf(state, candidate.army);
-    if (garrison === 0 && city.garrison >= 1 && atWalls(candidate)) {
-      garrison = Math.floor(city.garrison);
-      gathered += garrisonStrength(garrison, candidate.army);
-    }
+    fielded += strengthOf(state, candidate.army);
+    const met = meets(candidate);
+    if (!met) continue;
+    if (!first || met.days < first.days) first = { ...met, army: candidate.army };
+    else if (met.days === first.days && !met.atWalls) first = { ...first, atWalls: false };
   }
-  return { relief, enough: gathered >= needed, garrison };
+  const garrison = garrisonOf();
+  return { relief, enough: fielded + garrison.strength >= needed, garrison: garrison.men };
 }
 
 /**
@@ -401,10 +408,9 @@ export function movements(context: Context, muster: CityView | undefined): Order
           activity.kind === 'marching' && marchingTo(mover.army, city.position)
             ? activity.waypoints
             : landPath(world, mover.at, city.position);
-        return (
-          typeof path !== 'string' &&
-          !!reliefMeeting(state, mover.army, mover.at, path, city, besiegers)?.atWalls
-        );
+        return typeof path === 'string'
+          ? undefined
+          : reliefMeeting(state, mover.army, mover.at, path, city, besiegers);
       },
     );
     if (!enough) continue;

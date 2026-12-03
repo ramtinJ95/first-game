@@ -267,7 +267,7 @@ const clock = createClock({
     const hint = buildingHintOfDay(before, after, toldOnce);
     const news = [
       ...alertsInSight(
-        alertsOfDay(before, after, events, occupied, toldOnce, world, sees),
+        alertsOfDay(before, after, events, occupied, toldOnce, world, sees, saw),
         saw,
         sees,
       ),

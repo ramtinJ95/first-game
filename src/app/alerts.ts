@@ -122,7 +122,9 @@ const STORE_NAMES: Record<keyof Stores, string> = {
  * cities, and stores between the two days. `alertsInSight` then drops what the
  * player did not see. The lines of a siege of the player's city weigh the enemy armies
  * marching on it that `sees` shows, every one without it, and the relief only with the
- * `world`; a siege's line comes again (`siegeOutlookOf`) only with `remembered`.
+ * `world`; a siege's line comes again (`siegeOutlookOf`) only with `remembered`. Yesterday's
+ * danger is reckoned on what the player saw then, `saw`, so a host that comes into sight
+ * today cannot hide a danger line by making yesterday look as grave.
  */
 export function alertsOfDay(
   before: State,
@@ -132,6 +134,7 @@ export function alertsOfDay(
   remembered?: Set<string>,
   world?: World,
   sees?: Sight,
+  saw: Sight | undefined = sees,
 ): Alert[] {
   const player = after.player;
   // The day played, which the rules also stamp on what happened in it, such as a city's fall.
@@ -287,7 +290,7 @@ export function alertsOfDay(
   const warned = new Set<CityId>();
   for (const city of Object.values(after.cities)) {
     const danger = dangerOf(after, city.id, sees);
-    if (!danger || cityDanger(before, city.id, sees)) continue;
+    if (!danger || cityDanger(before, city.id, saw)) continue;
     warned.add(city.id);
     const relief = world && reliefWithin(after, world, city.id, danger.days, undefined, sees);
     const advice = relief

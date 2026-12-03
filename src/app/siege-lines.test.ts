@@ -25,6 +25,7 @@ import type { GameState } from '../sim/state/game-state.ts';
 import { tick } from '../sim/tick.ts';
 import { buildWorld } from '../sim/world/world.ts';
 import { alertsOfDay, sightingsOfDay, type Alert } from './alerts.ts';
+import { cityDanger } from './city-danger.ts';
 
 const world = buildWorld(map);
 
@@ -260,5 +261,31 @@ describe('the march line of a host that changes its course', () => {
     expect(sightings(state, 72, (i) => (i === 0 ? [sail] : []))).toEqual([
       "70 enemySighted: A fleet of Carthage with Carthage's Host of Hamilcar, 1,500 men, is sailing for Ariminum to march on Arretium",
     ]);
+  });
+});
+
+describe('the danger line of a siege a host comes into sight to join', () => {
+  it('comes on the day the host is first seen, though the host would have made yesterday as grave', () => {
+    let state = arretiumBesiegedTomorrow({ joins: false });
+    for (let i = 0; i < 40; i++) {
+      const before = structuredClone(state);
+      const point = cityPoint('arretium');
+      const host = punicHost(before, 3000, { x: point.x + 40, y: point.y + 10 });
+      marchOnArretium(host);
+      const after = tick(before, decideOrders(before, world, carthage), world).state;
+      const seen = sightOf(before, world, rome);
+      const saw = { ...seen, armies: new Set([...seen.armies].filter((id) => id !== host.id)) };
+      if (!cityDanger(before, ARRETIUM, saw) && cityDanger(before, ARRETIUM, seen)) {
+        expectConsistent(after);
+        const sees = sightOf(after, world, rome);
+        const lines = alertsOfDay(before, after, [], undefined, new Set(), world, sees, saw);
+        expect(lines.find((line) => line.kind === 'cityInDanger')?.text).toMatch(
+          /^Arretium is in danger: a storm can take the city within \d+ days at this strength\./,
+        );
+        return;
+      }
+      state = tick(state, decideOrders(state, world, carthage), world).state;
+    }
+    throw new Error('no day on which the host alone makes yesterday grave');
   });
 });
