@@ -26,6 +26,12 @@ import {
   ownStormSiegeTomorrow,
 } from '../../../e2e/warnings-game.ts';
 import { carthageClimbs } from '../../../e2e/climb-game.ts';
+import {
+  arretiumBesiegedTomorrow,
+  arretiumGarrisonReliefTomorrow,
+  arretiumReliefLostTomorrow,
+  fleetForArretiumTomorrow,
+} from '../../../e2e/siege-lines-game.ts';
 import { carthageHeldByLepcis } from '../../../e2e/held-war-game.ts';
 import { warReadiness } from '../../../src/sim/ai/war.ts';
 import { GUARD_BAND, GUARD_DAYS, GUARD_DETER_DAYS } from '../../../src/sim/guards.ts';
@@ -348,6 +354,9 @@ const LATE = [
 ];
 
 /** The news of each kind that stops the game, with its longest text the saves give. */
+/** The tester's Arretium, its relief of 7,000 cut to 1,000 on the day of its danger line, which the page was told. */
+const reliefLost = arretiumReliefLostTomorrow();
+
 const STOPS: readonly {
   name: string;
   make: () => GameState;
@@ -484,13 +493,13 @@ const STOPS: readonly {
   {
     name: 'a warning by a city from a power that can also sail',
     make: macedonNearsWar,
-    line: /Macedon could soon declare war on you.*near Capua.*Macedon can also sail: Roma holds 3,000 men\./,
+    line: /Macedon could soon declare war on you.*near Capua.*Macedon can also sail: Roma holds 3,000 men behind its walls and your First Legion of [\d,]+\./,
     shot: 'sailing-warning',
   },
   {
     name: 'a declaration of war from a power that can also sail',
     make: macedonDeclaresWar,
-    line: /Macedon declared war on you, .*First march your armies to Capua.*Macedon can also sail: Roma holds 3,000 men\./,
+    line: /Macedon declared war on you, .*First march your armies to Capua.*Macedon can also sail: Roma holds 3,000 men behind its walls and your First Legion of [\d,]+\./,
     shot: 'sailing-declaration',
   },
   { name: 'a city in danger', make: alone(ownCityInDangerTomorrow), line: /is in danger/ },
@@ -503,7 +512,7 @@ const STOPS: readonly {
   {
     name: 'a siege of a city an army of the player can relieve',
     make: alone(ownSiegeReliefTomorrow),
-    line: /besieges Capua: it holds about \d+ days against these men\. Relieve it with an army/,
+    line: /besieges Capua: it holds about \d+ days against these men\. Your First Legion, [\d,]+ men, can break it; relieve it/,
     shot: 'relief-siege',
   },
   {
@@ -511,6 +520,37 @@ const STOPS: readonly {
     make: alone(ownStormDangerTomorrow),
     line: /is in danger: a storm can take the city within 7 days at this strength\. Your nearest army, [\d,]+ men, is too few/,
     shot: 'storm-danger',
+  },
+  {
+    name: 'a siege with a second host marching to join the besiegers',
+    make: alone(() => arretiumBesiegedTomorrow()),
+    line: /besieges Arretium: it holds about \d+ days against these men and the 2,410 marching to join them\. Your nearest army, 5,400 men, is too few to break 4,410/,
+    shot: 'siege-joining',
+  },
+  {
+    name: 'a siege the named army can break',
+    make: alone(() => arretiumBesiegedTomorrow({ legion: 7000 })),
+    line: /besieges Arretium: .*Your First Legion, 7,000 men, can break it; relieve it, or seek peace in Wars\./,
+    shot: 'relief-named',
+  },
+  {
+    name: 'a siege the army can break with the garrison beside it at the walls',
+    make: alone(() => arretiumGarrisonReliefTomorrow()),
+    line: /Your First Legion, 5,400 men, and the garrison's 1,500 can break it/,
+    shot: 'relief-garrison',
+  },
+  {
+    name: 'a siege told again when its relief can no longer break it within a week',
+    make: alone(() => structuredClone(reliefLost.state)),
+    told: reliefLost.told,
+    line: /Arretium now holds about \d+ days against these men\. No army of yours can reach it in time/,
+    shot: 'siege-outlook-stop',
+  },
+  {
+    name: 'a fleet sailing for a port to march on a city',
+    make: alone(fleetForArretiumTomorrow),
+    line: /is sailing for Ariminum to march on Arretium/,
+    shot: 'fleet-march-on',
   },
   { name: 'fleets sighted', make: alone(fleetsOnFewerMen), line: /sail|march/ },
   { name: 'a weak siege', make: alone(weakSiegeOfMediolanum), line: /Too few|too weak/ },

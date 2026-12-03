@@ -266,7 +266,11 @@ const clock = createClock({
     leaderTold = leader.told;
     const hint = buildingHintOfDay(before, after, toldOnce);
     const news = [
-      ...alertsInSight(alertsOfDay(before, after, events, occupied, toldOnce, world), saw, sees),
+      ...alertsInSight(
+        alertsOfDay(before, after, events, occupied, toldOnce, world, sees, saw),
+        saw,
+        sees,
+      ),
       ...sightingsOfDay(before, after, saw, sees, world, toldOnce),
       ...weak.alerts,
       ...shortage.alerts,

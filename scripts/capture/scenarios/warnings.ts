@@ -22,6 +22,14 @@ import {
   slowFoodDeficit,
   smallSallyTomorrow,
 } from '../../../e2e/warnings-game.ts';
+import {
+  arretiumOutlookTomorrow,
+  hostTurnsTomorrow,
+  type Told,
+} from '../../../e2e/siege-lines-game.ts';
+import { dropSave } from '../../../e2e/support.ts';
+import { pageData } from '../../../src/app/page.ts';
+import { saveGame } from '../../../src/sim/save.ts';
 import { defineScenario } from '../scenario.ts';
 
 export default defineScenario({
@@ -93,8 +101,8 @@ export default defineScenario({
       [
         'own-siege-relief',
         ownSiegeReliefTomorrow,
-        /besieges Capua: it holds about 9 days against these men\. Relieve it/,
-        'With 10,000 men who can reach Capua within those 9 days and break the 6,500 by the odds the AI relieves its own cities at, the line still says to relieve it',
+        /besieges Capua: it holds about 9 days against these men\. Your First Legion, 10,000 men, can break it/,
+        'With 10,000 men who can reach Capua within those 9 days and break the 6,500 by the odds the AI relieves its own cities at, the line names the First Legion and says to relieve it',
       ],
       [
         'own-storm-danger',
@@ -126,6 +134,55 @@ export default defineScenario({
       const alert = page.getByTestId('alerts').getByRole('button').filter({ hasText: line });
       await expect(alert).toContainText('Paused');
       await alert.click();
+      await shot(name, title);
+    }
+
+    for (const [name, make, line, title] of [
+      [
+        'own-siege-outlook',
+        arretiumOutlookTomorrow,
+        /Arretium now holds about \d+ days against these men and the 2,410 marching to join them, not \d+\./,
+        'A second host of 2,410 sets out to join the siege of Arretium: the siege is told again, now about 20 days and not 55, with no stop, as the city holds more than a week',
+      ],
+      [
+        'host-turned',
+        () => hostTurnsTomorrow(false),
+        /has turned from Capua and is marching on Arretium/,
+        'A host told marching on Capua turns on Arretium: the new line names the city it turned from',
+      ],
+      [
+        'host-turned-away',
+        () => hostTurnsTomorrow(true),
+        /has turned away from Capua/,
+        "A host told marching on Capua turns off Rome's land: a quiet line says it has turned away",
+      ],
+    ] as const satisfies readonly (readonly [string, () => Told, RegExp, string])[]) {
+      const { state, told } = make();
+      await pause(page);
+      await dropSave(
+        page,
+        saveGame(
+          state,
+          pageData({
+            chronicle: [],
+            camera: undefined,
+            selection: undefined,
+            panel: undefined,
+            occupied: new Map(),
+            told: new Set(told),
+            weakSieges: new Map(),
+          }),
+        ),
+      );
+      await page
+        .getByTestId('time-controls-day')
+        .and(page.locator(`[data-day="${state.day}"]`))
+        .waitFor();
+      await resume(page);
+      const alert = page.getByTestId('alerts').getByRole('button').filter({ hasText: line });
+      await alert.first().waitFor();
+      await pause(page);
+      await alert.first().click();
       await shot(name, title);
     }
 

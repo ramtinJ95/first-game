@@ -25,11 +25,11 @@ async function load(page: Page, state: GameState) {
 }
 
 /**
- * Seed 2 under the AI, days before Macedon takes the lead back from Carthage on day 2266. Played
+ * Seed 2 under the AI, days before Macedon takes the lead back from Carthage on day 2325. Played
  * as an idle Persia, so no offer or defeat stops the clock, and with no stop for a fate.
  */
-const BEFORE_MACEDON_LEADS = 2248;
-const AFTER_THE_LEAD = 2273;
+const BEFORE_MACEDON_LEADS = 2307;
+const AFTER_THE_LEAD = 2332;
 
 export default defineScenario({
   name: 'leader-news',

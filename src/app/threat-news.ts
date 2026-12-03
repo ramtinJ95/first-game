@@ -25,7 +25,7 @@ import type { Alert } from './alerts.ts';
 import { dateText, factionName, TROOP_NAMES, whole } from './names.ts';
 import { trainingDaysAt } from '../sim/buildings/buildings.ts';
 import { TROOPS, troopsFor, type Troop } from '../sim/troops.ts';
-import { beleaguered } from '../sim/systems/sieges.ts';
+import { beleaguered, SIEGE_DISTANCE } from '../sim/systems/sieges.ts';
 import type { Stores } from '../sim/state/faction.ts';
 import { deterrentUntil, GUARD_BAND, GUARD_DETER_DAYS, guardGoldOf } from '../sim/guards.ts';
 import type { Day } from '../sim/state/day.ts';
@@ -784,7 +784,9 @@ export function declarationNews(
 }
 
 /**
- * " Macedon can also sail: Roma holds 4,500 men.", when the power weighs a city and its own ports
+ * " Macedon can also sail: Roma holds 3,000 men behind its walls and your First Legion of
+ * 5,400.", the capital's garrison and the player's armies standing at it, or " Roma holds
+ * 4,500 men." with none there, when the power weighs a city and its own ports
  * sail to another city of the player's, by the crossing its armies' routes take, so its attack
  * may land away from the front the line sends the player to. Nothing when the capital is that
  * front, or for a power that weighs the field armies, whose line sends the player to no city.
@@ -798,9 +800,23 @@ function sailsText(state: State, world: World, power: FactionId, threat: Threat)
   const lands = Object.values(state.cities).some(
     (city) => city.owner === state.player && city.id !== front && router.sails(city),
   );
-  return lands
-    ? ` ${factionName(state, power)} can also sail: ${capital.name} holds ${whole(capital.garrison)} men.`
-    : '';
+  if (!lands) return '';
+  const there = Object.values(state.armies).filter(
+    (army) =>
+      army.owner === state.player &&
+      army.activity.kind !== 'embarked' &&
+      army.activity.kind !== 'retreating' &&
+      distance(army.activity.position, capital.position) <= SIEGE_DISTANCE,
+  );
+  const men = there.reduce((sum, army) => sum + menOf(state, army), 0);
+  const [only] = there;
+  const armies =
+    there.length === 0 || men === 0
+      ? ''
+      : there.length === 1 && only
+        ? ` behind its walls and your ${only.name} of ${whole(men)}`
+        : ` behind its walls and your ${there.length} armies of ${whole(men)} there`;
+  return ` ${factionName(state, power)} can also sail: ${capital.name} holds ${whole(capital.garrison)} men${armies}.`;
 }
 
 /** The share staying home takes off the strength a power needs, in whole points, 0 when it takes off none. */
