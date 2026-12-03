@@ -1,3 +1,4 @@
+import { guardGoldOf } from '../sim/guards.ts';
 import { readFileSync } from 'node:fs';
 import { buildFixture, FIXTURE } from '../sim/fixture.ts';
 import { recruitForecast } from '../ui/recruit-forecast.ts';
@@ -2246,7 +2247,7 @@ describe('a power that can sail to a city away from the front it weighs', () => 
     const [warning] = newsOf(macedonNearCapua(), new Set());
     expect(warning?.pause).toEqual({ kind: 'warThreat' });
     expect(warning?.text).toMatch(
-      /^Macedon could soon declare war on you: it has 100% of the strength it needs near Capua, and may declare from Year 1, day \d+ if it holds it\. Macedon can also sail: Roma holds 3,000 men behind its walls and your First Legion of 4,300\. More men, or guards at Capua for 90 days, lower it\./,
+      /^Macedon could soon declare war on you: it has 100% of the strength it needs near Capua, and may declare from Year 1, day \d+ if it holds it\. Macedon can also sail: Roma holds 3,000 men behind its walls and your First Legion of 4,300\. The 3 bands of guards your gold buys at Capua leave it at 100%\. Raise men\./,
     );
   });
 
@@ -2255,6 +2256,32 @@ describe('a power that can sail to a city away from the front it weighs', () => 
     notice(state, world);
     expect(declarationNews(state, state, world, macedon).text).toBe(
       'Macedon declared war on you, its armies ready against your forces near Capua. First march your armies to Capua, or raise men: Skirmishers cost 900 gold and train in 10 days. Macedon can also sail: Roma holds 3,000 men behind its walls and your First Legion of 4,300.',
+    );
+  });
+
+  test('names what would lower it, not guards, when the band your gold buys leaves the power at the line', () => {
+    const state = macedonNearCapua();
+    const stores = state.factions[rome]?.stores;
+    if (!stores) throw new Error('no Rome');
+    stores.gold = guardGoldOf(rome);
+    const [warning] = newsOf(state, new Set());
+    expect(warning?.text).toContain(
+      'The band of guards your gold buys at Capua leaves it at 100%. Raise men.',
+    );
+    expect(warning?.text).not.toContain('guards at Capua for 90 days, lower it');
+  });
+
+  test('names a march only for an army that stands beyond the reach the power counts', () => {
+    const state = macedonNearCapua();
+    const stores = state.factions[rome]?.stores;
+    const legion = Object.values(state.armies).find((army) => army.owner === rome);
+    const far = state.cities['olisipo' as CityId];
+    if (!stores || !legion || !far) throw new Error('no Rome, legion or Olisipo');
+    stores.gold = guardGoldOf(rome);
+    legion.activity = { kind: 'idle', position: { ...far.position } };
+    const [warning] = newsOf(state, new Set());
+    expect(warning?.text).toContain(
+      'The band of guards your gold buys at Capua leaves it at 100%. Raise men, or march your armies to Capua.',
     );
   });
 

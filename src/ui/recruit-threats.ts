@@ -96,6 +96,7 @@ export function recruitThreats(
         const front = days.played.cities[now.front];
         const counted =
           now.pressed || !front || !army || standsWithin(army, front.position, WAR_FRONT_KM);
+        const weighs = days.paid.has(power) && days.mustered.has(power);
         const forecast = {
           power,
           now: now.readiness,
@@ -109,7 +110,12 @@ export function recruitThreats(
             ended: alone.ended(power, musters),
           },
         };
-        return { ...forecast, text: threatText(state, forecast, front?.name) };
+        return {
+          ...forecast,
+          text: weighs
+            ? threatText(state, forecast, front?.name)
+            : unweighedText(state, forecast, days.paid.get(power), days.mustered.get(power)),
+        };
       }),
     );
   }
@@ -299,18 +305,41 @@ function renewed(state: GameState): GameState {
   };
 }
 
-/** Each power's share of the strength it needs against the player on the state. */
+/**
+ * Each power's share of the strength it needs against the player on the state, for each power
+ * that weighs a war on the player that day, and none for a power that reckons no war on it.
+ */
 function sharesOf(
   state: State,
   world: World,
   near: readonly { power: FactionId }[],
 ): Map<FactionId, number> {
   return new Map(
-    near.map(({ power }) => [
-      power,
-      warReadiness(state, world, power, state.player)?.readiness ?? 0,
-    ]),
+    near.flatMap(({ power }) => {
+      const readiness = warReadiness(state, world, power, state.player)?.readiness;
+      return readiness === undefined ? [] : [[power, readiness] as const];
+    }),
   );
+}
+
+/**
+ * "Carthage 90% now.", or "Carthage 90% now, 82% once paid.": only the shares there are. On a day
+ * played with no order of any power, a power may reckon no war on the player at all, as when every
+ * army of its own stands at a siege, so there is no share that day and the card says none.
+ */
+function unweighedText(
+  state: State,
+  forecast: Omit<RecruitThreat, 'text'>,
+  paid: number | undefined,
+  mustered: number | undefined,
+): string {
+  const name = factionName(state, forecast.power);
+  const once = paid === undefined ? '' : `, ${share(paid)} once paid`;
+  const then =
+    mustered === undefined
+      ? ''
+      : `, ${share(mustered)} once they muster on ${dateText(forecast.musters)}`;
+  return `${name} ${share(forecast.now)} now${once}${then}.`;
 }
 
 /**

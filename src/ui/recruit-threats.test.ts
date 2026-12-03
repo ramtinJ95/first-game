@@ -17,6 +17,7 @@ import { TROOPS, troopsFor, type Troop } from '../sim/troops.ts';
 import { buildWorld } from '../sim/world/world.ts';
 import { share } from '../app/threat-news.ts';
 import { recruitThreats } from './recruit-threats.ts';
+import { startMarch } from '../sim/march.ts';
 
 const map = parseMap(
   JSON.parse(readFileSync(new URL('../../data/map/map.json', import.meta.url), 'utf8')),
@@ -363,5 +364,27 @@ describe('what a troop does to a threat, on its recruit card', () => {
     expect(played.day - 1, 'the siege mustered them early').toBeLessThan(16);
     expect(card?.musters).toBe(played.day - 1);
     expect(percent(card?.mustered ?? 0)).toBe(percent(shareOf(played)));
+  });
+});
+
+describe('a recruit card while every army of the power will stand at a siege', () => {
+  test('says only the share now, not 0% once paid or once they muster', () => {
+    const state = game(5300);
+    const lepcis = cityOf(state, 'lepcis-magna');
+    Reflect.deleteProperty(state.truces, warKey(carthage, lepcis.owner));
+    state.wars[warKey(carthage, lepcis.owner)] = newWar(carthage, lepcis.owner, state.day);
+    for (const army of Object.values(state.armies)) {
+      if (army.owner !== carthage || army.activity.kind !== 'idle') continue;
+      army.activity = {
+        kind: 'idle',
+        position: { x: lepcis.position.x - 20, y: lepcis.position.y },
+      };
+      expect(startMarch(world, army, army.activity.position, lepcis.position)).toBeUndefined();
+    }
+    expectConsistent(state);
+    const [card] =
+      recruitThreats(state, [], cityOf(state, 'roma'), world, ['spearmen']).get('spearmen') ?? [];
+    expect(card?.text).toMatch(/^Carthage \d+% now\.$/);
+    expect(card?.text).not.toMatch(/(^|\D)0%/);
   });
 });

@@ -3,11 +3,19 @@
   import type { View } from '../app/view.svelte.ts';
   import type { Stores } from '../sim/state/faction.ts';
   import { dailyBalances, limitsOf } from '../sim/systems/economy.ts';
+  import { tradeIncome } from '../sim/trade/routes.ts';
   import { warsOf } from './describe.ts';
   import { studyLine } from './advances-text.ts';
   import { standingOffer } from '../sim/peace/offer.ts';
   import type { Actions } from './actions.ts';
-  import { cssColour, ordersWaitingText, signed, storeAmount, storeNote } from './describe.ts';
+  import {
+    cssColour,
+    ordersWaitingText,
+    signed,
+    storeAmount,
+    storeNote,
+    tradeLumpsText,
+  } from './describe.ts';
   import type { FrameActions } from './frame-actions.ts';
   import FrameControls from './FrameControls.svelte';
   import TimeControls from './TimeControls.svelte';
@@ -44,7 +52,11 @@
     ).length,
   );
   const deserting = $derived(!fallen && desertionLine(game));
-  const balance = $derived(dailyBalances(game).get(game.player));
+  // What the treasury does each day; trade pays in lumps as each caravan or ship arrives.
+  const balance = $derived(dailyBalances(game, false).get(game.player));
+  // How long a store lasts counts the trade that comes in lumps over those days.
+  const lasting = $derived(dailyBalances(game).get(game.player));
+  const trade = $derived(tradeIncome(game).get(game.player) ?? 0);
   const limits = $derived(limitsOf(game).get(game.player));
   const wars = $derived(warsOf(game, game.player));
   const threats = $derived(fallen ? 0 : powersNearWar(game, world));
@@ -71,8 +83,20 @@
   {:else if stores && balance}
     <span class="stores">
       {#each STORES as { key, name } (key)}
-        {@const note = storeNote(key, stores[key], balance[key], limits?.[key], granaries)}
-        <span class="store" class:falling={note?.bad} data-testid="store-{key}" title={note?.why}>
+        {@const note = storeNote(
+          key,
+          stores[key],
+          (lasting ?? balance)[key],
+          limits?.[key],
+          granaries,
+        )}
+        {@const lumps = key === 'gold' ? tradeLumpsText(trade) : undefined}
+        <span
+          class="store"
+          class:falling={note?.bad}
+          data-testid="store-{key}"
+          title={[note?.why, lumps].filter(Boolean).join(' ') || undefined}
+        >
           <span class="line">
             <span class="muted">{name}</span>
             {#if note}<span class="note" data-testid="store-{key}-note">{note.text}</span>{/if}
